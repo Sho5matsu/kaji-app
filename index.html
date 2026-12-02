@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dvDyNFDRg7demZlQFUR4JLEsR1tMgucW94wYqSfWO1Q=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家事">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>家事ダッシュボード</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f4ef;
+    --surface: #ffffff;
+    --surface-2: #efede6;
+    --text: #22201c;
+    --muted: #6d6961;
+    --line: #e3e0d7;
+    --accent: #2f7a58;
+    --accent-ink: #ffffff;
+    --red: #d1403a;
+    --red-soft: #fbe7e5;
+    --orange: #d0661a;
+    --orange-soft: #fcecdd;
+    --yellow: #a87a06;
+    --yellow-soft: #f8f0d4;
+    --green: #2f8a59;
+    --green-soft: #e2f2e8;
+    --gray: #8a867e;
+    --gray-soft: #ecebe5;
+    --violet: #6e6a86;
+    --violet-soft: #ebe9f2;
+    --toast-bg: #22201c;
+    --toast-text: #ffffff;
+    --radius: 16px;
+    --shadow: 0 1px 2px rgba(34, 32, 28, 0.05), 0 4px 14px rgba(34, 32, 28, 0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141312;
+      --surface: #1f1e1b;
+      --surface-2: #2a2925;
+      --text: #f1efe9;
+      --muted: #a4a097;
+      --line: #34322e;
+      --accent: #52b98a;
+      --accent-ink: #0e1c15;
+      --red: #ff6f66;
+      --red-soft: #3b201e;
+      --orange: #ff9b52;
+      --orange-soft: #3a2817;
+      --yellow: #e9bb38;
+      --yellow-soft: #352c12;
+      --green: #5fc993;
+      --green-soft: #16301f;
+      --gray: #918d85;
+      --gray-soft: #2b2a27;
+      --violet: #a7a2c6;
+      --violet-soft: #29273a;
+      --toast-bg: #f1efe9;
+      --toast-text: #1b1a18;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body { padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: var(--accent); }
+  .app { max-width: 640px; margin: 0 auto; }
+
+  /* 状態ごとの色 */
+  .st-overdue { --st: var(--red); --st-soft: var(--red-soft); }
+  .st-today { --st: var(--orange); --st-soft: var(--orange-soft); }
+  .st-soon { --st: var(--yellow); --st-soft: var(--yellow-soft); }
+  .st-ok { --st: var(--green); --st-soft: var(--green-soft); }
+  .st-never, .st-error { --st: var(--gray); --st-soft: var(--gray-soft); }
+  .st-off { --st: var(--violet); --st-soft: var(--violet-soft); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 16px; border-radius: 12px; border: 0;
+    font-weight: 700; text-decoration: none;
+  }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .btn-ghost { background: var(--surface-2); color: var(--text); }
+  .btn:active { transform: scale(0.97); }
+  .btn[disabled] { opacity: 0.55; cursor: default; }
+
+  .spin {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2.5px solid currentColor; border-right-color: transparent;
+    animation: spin 0.8s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+
+  .toast {
+    position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+    max-width: 608px; margin: 0 auto; z-index: 10;
+    background: var(--toast-bg); color: var(--toast-text);
+    border-radius: 14px; padding: 12px 12px 12px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); font-size: 14px;
+  }
+  .toast[hidden] { display: none; }
+  .toast.error { background: var(--red); color: #fff; }
+  .toast-btn {
+    flex: none; border: 0; background: transparent; color: inherit;
+    font-weight: 700; text-decoration: underline; padding: 8px;
+  }
+</style>
+<style>
+  .gate { max-width: 360px; margin: 18vh auto 0; padding: 0 20px; text-align: center; }
+  .gate-icon { font-size: 48px; }
+  .gate h1 { font-size: 20px; margin: 8px 0; }
+  .gate p { color: var(--muted); line-height: 1.7; }
+</style>
+<style id="css-index" media="not all">
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0 12px; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand-mark {
+    width: 44px; height: 44px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow);
+    display: grid; place-items: center; font-size: 24px; flex: none;
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: 0.02em; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .icon-btn {
+    width: 44px; height: 44px; border-radius: 12px; border: 0; background: var(--surface); box-shadow: var(--shadow);
+    font-size: 20px; display: grid; place-items: center; flex: none;
+  }
+  .icon-btn.loading span { display: inline-block; animation: spin 0.8s linear infinite; }
+
+  .who { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; flex-wrap: wrap; }
+  .who-label { font-size: 13px; color: var(--muted); }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button {
+    border: 0; background: transparent; border-radius: 9px; padding: 8px 14px; min-height: 38px;
+    font-weight: 600; font-size: 14px; color: var(--muted);
+  }
+  .seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  .who.need .seg { outline: 2px solid var(--orange); outline-offset: 2px; }
+  .who.shake { animation: shake 0.4s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .who .hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+  .summary { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+    background: var(--st-soft); color: var(--st); font-size: 13px; font-weight: 700;
+  }
+  .chip b { font-size: 15px; }
+
+  .sec { margin-top: 18px; }
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 14px; font-weight: 700; color: var(--muted); margin: 0 4px 8px; list-style: none;
+  }
+  .sec-head::-webkit-details-marker { display: none; }
+  details.sec > summary { cursor: pointer; }
+  details.sec > summary::after { content: "▾"; margin-left: 8px; }
+  details.sec[open] > summary::after { content: "▴"; }
+  details.sec > summary .count { margin-left: auto; }
+  .count { font-variant-numeric: tabular-nums; }
+  .sec-hint { font-size: 12.5px; color: var(--muted); margin: -2px 4px 8px; line-height: 1.5; }
+  .cards { display: flex; flex-direction: column; gap: 8px; }
+
+  .card {
+    position: relative; overflow: hidden;
+    background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+    padding: 10px 10px 10px 14px;
+  }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--st); }
+  .card-main {
+    display: flex; align-items: center; gap: 12px; min-width: 0;
+    background: none; border: 0; padding: 4px 0; text-align: left;
+  }
+  .emoji {
+    width: 44px; height: 44px; border-radius: 13px; background: var(--st-soft);
+    display: grid; place-items: center; font-size: 23px; flex: none;
+  }
+  .info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .name { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+  .badge {
+    flex: none; font-weight: 700; color: var(--st); background: var(--st-soft);
+    padding: 2px 8px; border-radius: 999px; font-size: 12px;
+  }
+  .last { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--st); border-radius: inherit; }
+  .done {
+    min-width: 76px; height: 48px; border-radius: 13px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 15px;
+    display: grid; place-items: center;
+  }
+  .st-ok .done, .st-off .done { background: var(--surface-2); color: var(--text); }
+  .done:active { transform: scale(0.96); }
+  .done[disabled] { opacity: 0.7; }
+
+  .detail { grid-column: 1 / -1; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .kv { display: flex; gap: 12px; font-size: 13px; padding: 3px 0; }
+  .kv span:first-child { color: var(--muted); flex: none; width: 3.5em; }
+  .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+  .note.err { color: var(--red); }
+  .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .date-input {
+    min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+    padding: 0 10px; flex: 1 1 140px; min-width: 0;
+  }
+
+  .recent { margin-top: 28px; }
+  .log { list-style: none; margin: 0; padding: 4px 14px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .log li { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
+  .log li:last-child { border-bottom: 0; }
+  .log-when { color: var(--muted); flex: none; width: 3.2em; font-variant-numeric: tabular-nums; }
+  .log-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-who { color: var(--muted); flex: none; font-size: 12.5px; }
+
+  .foot { margin: 28px 4px 0; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+
+  /* NFC・QR 用ページ */
+  .guide { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px 16px 12px; font-size: 13.5px; line-height: 1.7; }
+  .guide ol { padding-left: 1.3em; margin: 12px 0 4px; }
+  .guide p { margin: 6px 0 0; color: var(--muted); }
+  .toggle { display: flex; align-items: center; gap: 8px; margin: 16px 4px 8px; font-size: 14px; }
+  .toggle input { width: 20px; height: 20px; }
+  .tags { display: flex; flex-direction: column; gap: 8px; }
+  .tag-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; }
+  .tag-head { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 8px; }
+  .tag-head .emoji { width: 36px; height: 36px; font-size: 19px; border-radius: 11px; background: var(--surface-2); }
+  .url-row { display: flex; gap: 8px; }
+  .url {
+    flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--surface-2); padding: 0 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+  }
+  .qr { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
+  .qr[hidden] { display: none; }
+  .qr svg { width: 132px; height: 132px; background: #fff; border-radius: 8px; flex: none; }
+  .qr-caption { font-size: 12px; color: var(--muted); }
+</style>
+<style id="css-record" media="not all">
+  body { display: flex; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; padding-bottom: 24px; }
+  .rec {
+    width: 100%; max-width: 420px; margin: 24px auto; text-align: center;
+    background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); padding: 28px 20px 24px;
+  }
+  .rec-emoji {
+    width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 24px; background: var(--surface-2);
+    display: grid; place-items: center; font-size: 40px;
+  }
+  .rec-name { font-size: 21px; margin: 0 0 18px; }
+  .rec-check {
+    width: 64px; height: 64px; margin: 4px auto 10px; border-radius: 50%;
+    background: var(--green-soft); color: var(--green); display: grid; place-items: center;
+    font-size: 34px; font-weight: 800; animation: pop 0.35s ease-out;
+  }
+  .rec-check.dup { background: var(--yellow-soft); color: var(--yellow); }
+  @keyframes pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .rec-check { animation: none; } }
+  .rec-msg { font-size: 18px; font-weight: 800; margin: 0 0 6px; }
+  .rec-msg.err { color: var(--red); }
+  .rec-sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; line-height: 1.6; }
+  .rec-info { margin: 14px 0 18px; padding: 0; display: grid; gap: 6px; text-align: left; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+  .rec-info div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  .rec-info dt { color: var(--muted); }
+  .rec-info dd { margin: 0; font-weight: 700; }
+  .rec-actions { display: flex; gap: 8px; }
+  .rec-actions > * { flex: 1; }
+  .rec-q { font-weight: 700; margin: 0 0 12px; }
+  .rec-members { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .rec-members .btn { min-height: 56px; font-size: 17px; }
+  .remember { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .remember input { width: 18px; height: 18px; }
+  .rec-status { padding: 12px 0 4px; color: var(--muted); }
+  .rec-status .spin { width: 28px; height: 28px; border-width: 3px; color: var(--accent); }
+  .rec-hint { font-size: 12px; color: var(--muted); margin: 14px 0 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<template id="page-index">
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🧹</span>
+      <div>
+        <h1 id="title">家事ダッシュボード</h1>
+        <p class="sub" id="todayLabel"></p>
+      </div>
+    </div>
+    <button class="icon-btn" id="refreshBtn" type="button" aria-label="最新の状態に更新"><span>↻</span></button>
+  </header>
+  <div class="who" id="who"></div>
+  <div class="summary" id="summary"></div>
+  <main id="main"></main>
+  <section class="recent" id="recent"></section>
+  <footer class="foot" id="foot"></footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</template>
+<template id="page-record">
+<main class="rec" id="rec" aria-live="polite">
+  <div class="rec-emoji" id="recEmoji" aria-hidden="true">🧹</div>
+  <h1 class="rec-name" id="recName">家事の記録</h1>
+  <div id="recBody"></div>
+</main>
+</template>
+<script>var PAGES = {};
+PAGES.index = function () {
+(function () {
+  'use strict';
+
+  var BOOT = window.BOOT;
+  var USER_KEY = 'kaji.user';
+  var GROUPS = [
+    { key: 'due', icon: '🔴', title: 'やりどき', statuses: ['overdue', 'today'] },
+    { key: 'never', icon: '⚪', title: '未記録', statuses: ['never'],
+      hint: '前回やった日がわかるものは、項目をタップして日付を指定すると記録できます。' },
+    { key: 'soon', icon: '🟡', title: 'もうすぐ', statuses: ['soon'] },
+    { key: 'ok', icon: '🟢', title: 'OK', statuses: ['ok'] },
+    { key: 'error', icon: '⚠️', title: '設定エラー', statuses: ['error'],
+      hint: 'スプレッドシートの「家事」シートの値を確認してください。' },
+    { key: 'off', icon: '💤', title: 'シーズンオフ', statuses: ['off'], collapsible: true }
+  ];
+
+  var data = BOOT.data;
+  var members = BOOT.members || [];
+  var user = ''; // 下の初期化で決める
+  var openId = null;
+  var offOpen = false;
+  var busy = {};
+  var lastFetch = Date.now();
+  var toastTimer = null;
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  // 保存できない環境（プライベートブラウズなど）でも動くように
+  var storage = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* 毎回選んでもらう */ } }
+  };
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fn].apply(runner, args);
+    });
+  }
+  function errMsg(e) { return (e && e.message) || String(e); }
+  function dayNum(key) { var p = key.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
+  function addDays(key, n) { return new Date((dayNum(key) + n) * 86400000).toISOString().slice(0, 10); }
+  function shortDate(key) { return key ? +key.slice(5, 7) + '/' + +key.slice(8, 10) : ''; }
+  function todayLabel(key) {
+    var p = key.split('-');
+    var w = '日月火水木金土'.charAt(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay());
+    return +p[1] + '月' + +p[2] + '日（' + w + '）';
+  }
+  function pageUrl(params) {
+    var q = Object.keys(params).filter(function (k) { return params[k]; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+    return BOOT.baseUrl + (BOOT.linkPrefix || '?') + q;
+  }
+  function recordUrl(id, source) { return pageUrl({ k: BOOT.key, t: id, s: source || '' }); }
+
+  function initialUser() {
+    if (BOOT.user && members.indexOf(BOOT.user) >= 0) {
+      storage.set(USER_KEY, BOOT.user);
+      return BOOT.user;
+    }
+    var saved = storage.get(USER_KEY);
+    if (saved && members.indexOf(saved) >= 0) return saved;
+    return members.length === 1 ? members[0] : '';
+  }
+
+  // ---- 描画 ----
+
+  function renderAll() {
+    $('#todayLabel').textContent = todayLabel(data.today) + (BOOT.view === 'tags' ? '' : '・' + data.statuses.length + '件');
+    renderWho();
+    renderSummary();
+    renderMain();
+    renderRecent();
+    renderFoot();
+  }
+
+  function renderWho() {
+    var el = $('#who');
+    if (BOOT.view === 'tags') { el.innerHTML = ''; return; }
+    if (!members.length) {
+      el.innerHTML = '<p class="hint">メンバーが未登録です。スプレッドシートのメニュー「① 初期設定」で登録すると、誰がやったかも記録できます。</p>';
+      return;
+    }
+    el.innerHTML = '<span class="who-label">記録する人</span><div class="seg" role="radiogroup" aria-label="記録する人">' +
+      members.map(function (m) {
+        return '<button type="button" role="radio" aria-checked="' + (m === user) + '" data-user="' + esc(m) + '">' + esc(m) + '</button>';
+      }).join('') + '</div>';
+    el.classList.toggle('need', !user);
+  }
+
+  function renderSummary() {
+    var el = $('#summary');
+    if (BOOT.view === 'tags') { el.innerHTML = ''; return; }
+    var count = function (list) {
+      return data.statuses.filter(function (s) { return list.indexOf(s.status) >= 0; }).length;
+    };
+    var chips = [
+      { cls: 'st-overdue', label: '🔴 やりどき', n: count(['overdue', 'today']) },
+      { cls: 'st-soon', label: '🟡 もうすぐ', n: count(['soon']) },
+      { cls: 'st-ok', label: '🟢 OK', n: count(['ok']) }
+    ];
+    el.innerHTML = chips.map(function (c) {
+      return '<span class="chip ' + c.cls + '">' + c.label + ' <b>' + c.n + '</b></span>';
+    }).join('');
+  }
+
+  function renderMain() {
+    var main = $('#main');
+    if (BOOT.view === 'tags') { main.innerHTML = tagsHtml(); return; }
+    var html = GROUPS.map(function (g) {
+      var items = data.statuses.filter(function (s) { return g.statuses.indexOf(s.status) >= 0; });
+      if (!items.length) return '';
+      var head = '<span>' + g.icon + ' ' + g.title + '</span><span class="count">' + items.length + '件</span>';
+      var body = (g.hint ? '<p class="sec-hint">' + esc(g.hint) + '</p>' : '') +
+        '<div class="cards">' + items.map(cardHtml).join('') + '</div>';
+      if (g.collapsible) {
+        return '<details class="sec" data-group="' + g.key + '"' + (offOpen ? ' open' : '') + '><summary class="sec-head">' + head + '</summary>' + body + '</details>';
+      }
+      return '<section class="sec"><h2 class="sec-head">' + head + '</h2>' + body + '</section>';
+    }).join('');
+    main.innerHTML = html || '<p class="empty">家事が登録されていません。<br>スプレッドシートの「家事」シートに追加してください。</p>';
+  }
+
+  function cardHtml(s) {
+    var pct = s.ratio === null ? 0 : Math.max(0, Math.min(1, s.ratio)) * 100;
+    var last = s.lastDone ? esc(s.ago) + (s.lastBy ? '・' + esc(s.lastBy) : '') : 'まだ記録がありません';
+    var isOpen = openId === s.id;
+    var isBusy = !!busy[s.id];
+    return '<article class="card st-' + s.status + '" data-id="' + esc(s.id) + '">' +
+      '<button type="button" class="card-main" data-act="toggle" aria-expanded="' + isOpen + '">' +
+        '<span class="emoji" aria-hidden="true">' + esc(s.emoji) + '</span>' +
+        '<span class="info">' +
+          '<span class="name">' + esc(s.name) + '</span>' +
+          '<span class="meta"><span class="badge">' + esc(s.label) + '</span><span class="last">' + last + '</span></span>' +
+          '<span class="bar" aria-hidden="true"><i style="width:' + pct.toFixed(0) + '%"></i></span>' +
+        '</span>' +
+      '</button>' +
+      '<button type="button" class="done" data-act="done"' + (isBusy ? ' disabled aria-busy="true" aria-label="記録中"' : '') + '>' +
+        (isBusy ? '<span class="spin"></span>' : 'やった') +
+      '</button>' +
+      (isOpen ? detailHtml(s) : '') +
+    '</article>';
+  }
+
+  function detailHtml(s) {
+    var rows = ['<div class="kv"><span>目安</span><span>' + esc(s.scheduleText) + '</span></div>'];
+    if (s.lastDone) {
+      rows.push('<div class="kv"><span>前回</span><span>' + esc(s.lastShort) + '（' + esc(s.ago) + (s.lastBy ? '・' + esc(s.lastBy) : '') + '）</span></div>');
+    }
+    if (s.dueDate && s.status !== 'off') rows.push('<div class="kv"><span>次回</span><span>' + esc(s.dueShort) + ' ごろ</span></div>');
+    if (s.area) rows.push('<div class="kv"><span>場所</span><span>' + esc(s.area) + '</span></div>');
+    if (s.note) rows.push('<p class="note">' + esc(s.note) + '</p>');
+    if (s.error) rows.push('<p class="note err">' + esc(s.error) + '</p>');
+    return '<div class="detail">' + rows.join('') +
+      '<div class="detail-actions">' +
+        '<button type="button" class="btn btn-ghost" data-act="yesterday">昨日やった</button>' +
+        '<input type="date" class="date-input" aria-label="やった日" max="' + esc(data.today) + '">' +
+        '<button type="button" class="btn btn-ghost" data-act="date">この日で記録</button>' +
+      '</div></div>';
+  }
+
+  function renderRecent() {
+    var el = $('#recent');
+    if (BOOT.view === 'tags' || !data.recent || !data.recent.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<h2 class="sec-head"><span>🕒 最近の記録</span></h2><ul class="log">' +
+      data.recent.map(function (r) {
+        return '<li><span class="log-when">' + esc(r.dateShort) + '</span>' +
+          '<span class="log-what">' + esc(r.emoji) + ' ' + esc(r.taskName) + '</span>' +
+          '<span class="log-who">' + esc(r.by || '―') + (r.sourceLabel ? '・' + esc(r.sourceLabel) : '') + '</span></li>';
+      }).join('') + '</ul>';
+  }
+
+  function renderFoot() {
+    var el = $('#foot');
+    if (!BOOT.baseUrl) { el.innerHTML = ''; return; }
+    el.innerHTML = BOOT.view === 'tags'
+      ? '<a href="' + esc(pageUrl({ k: BOOT.key })) + '">← ダッシュボードに戻る</a>'
+      : '<a href="' + esc(pageUrl({ k: BOOT.key, view: 'tags' })) + '">📡 NFCタグ・QRコード用のURL</a>' +
+        '<span>項目をタップすると「昨日やった」や日付を指定した記録ができます。</span>';
+  }
+
+  function tagsHtml() {
+    var items = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
+    return '<section class="sec"><h2 class="sec-head"><span>📡 NFCタグ・QRコードで記録</span></h2>' +
+      '<div class="guide"><ol>' +
+        '<li>NFCタグ（NTAG213 / 215 のシール）を用意します。洗濯機など金属の上に貼るものは「金属対応」タイプにします。</li>' +
+        '<li>スマホに書き込みアプリ（例: NFC Tools）を入れ、「書く → レコードを追加 → URL」で下のURLを貼り付けて書き込みます。</li>' +
+        '<li>タグを家事の場所に貼れば完了。スマホをかざすと記録ページが開いて自動で記録されます（iPhoneは出てきた通知をタップ）。</li>' +
+      '</ol><p>最初の1回だけ「誰が記録するか」を聞かれ、その端末では次から自動になります。</p></div>' +
+      '<label class="toggle"><input type="checkbox" id="qrToggle"> QRコードも表示する（印刷して貼る用）</label>' +
+      '<div class="tags">' + items.map(function (s) {
+        return '<div class="tag-card" data-id="' + esc(s.id) + '">' +
+          '<div class="tag-head"><span class="emoji" aria-hidden="true">' + esc(s.emoji) + '</span><span>' + esc(s.name) + '</span></div>' +
+          '<div class="url-row"><input class="url" readonly value="' + esc(recordUrl(s.id)) + '" aria-label="' + esc(s.name) + ' のURL">' +
+          '<button type="button" class="btn btn-ghost" data-act="copy">コピー</button></div>' +
+          '<div class="qr" hidden></div></div>';
+      }).join('') + '</div></section>';
+  }
+
+  // ---- 操作 ----
+
+  function needUser() {
+    var el = $('#who');
+    el.classList.add('need', 'shake');
+    setTimeout(function () { el.classList.remove('shake'); }, 450);
+    toast('先に「記録する人」を選んでください');
+  }
+
+  function markDone(id, dateKey) {
+    if (members.length && !user) { needUser(); return; }
+    if (busy[id]) return;
+    var s = data.statuses.filter(function (x) { return x.id === id; })[0];
+    if (!s) return;
+    busy[id] = true;
+    renderMain();
+    call('apiDone', BOOT.key, id, user, dateKey || '', 'web')
+      .then(function (res) {
+        data = res.data;
+        lastFetch = Date.now();
+        if (res.duplicate) {
+          var ago = res.log.minutesAgo > 0 ? res.log.minutesAgo + '分前に' : 'たった今';
+          toast(s.name + ' は' + ago + (res.log.by || '') + 'が記録済みです');
+          return;
+        }
+        if (openId === id) openId = null;
+        var when = dateKey && dateKey !== data.today ? '（' + shortDate(dateKey) + 'の分）' : '';
+        toast(s.emoji + ' ' + s.name + ' を記録しました' + when, { undo: function () { undo(res.logId); } });
+        call('apiAfterChange', BOOT.key, { type: 'done', logId: res.logId }).catch(function () {});
+      })
+      .catch(function (e) { toast('記録できませんでした: ' + errMsg(e), { error: true }); })
+      .then(function () { delete busy[id]; renderAll(); });
+  }
+
+  function undo(logId) {
+    call('apiUndo', BOOT.key, logId)
+      .then(function (res) {
+        data = res.data;
+        renderAll();
+        if (!res.ok) { toast(res.message || '取り消せませんでした'); return; }
+        toast('取り消しました');
+        call('apiAfterChange', BOOT.key, { type: 'undo', taskId: res.taskId, by: user }).catch(function () {});
+      })
+      .catch(function (e) { toast('取り消せませんでした: ' + errMsg(e), { error: true }); });
+  }
+
+  function refresh(quiet) {
+    var btn = $('#refreshBtn');
+    btn.classList.add('loading');
+    return call('apiDashboard', BOOT.key)
+      .then(function (d) {
+        data = d;
+        lastFetch = Date.now();
+        renderAll();
+        if (!quiet) toast('最新の状態にしました');
+      })
+      .catch(function (e) { if (!quiet) toast('更新できませんでした: ' + errMsg(e), { error: true }); })
+      .then(function () { btn.classList.remove('loading'); });
+  }
+
+  function toast(msg, opt) {
+    opt = opt || {};
+    var el = $('#toast');
+    el.className = 'toast' + (opt.error ? ' error' : '');
+    el.innerHTML = '<span>' + esc(msg) + '</span>' + (opt.undo ? '<button type="button" class="toast-btn">取り消す</button>' : '');
+    el.hidden = false;
+    if (opt.undo) {
+      el.querySelector('button').onclick = function () { el.hidden = true; opt.undo(); };
+    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, opt.undo ? 8000 : 4000);
+  }
+
+  function copyUrl(input, btn) {
+    var done = function () {
+      btn.textContent = 'コピー済み';
+      setTimeout(function () { btn.textContent = 'コピー'; }, 1500);
+    };
+    var fallback = function () {
+      input.focus();
+      input.select();
+      try { if (document.execCommand('copy')) { done(); return; } } catch (e) { /* 下で案内 */ }
+      toast('長押しでコピーしてください');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function loadQrLib() {
+    return new Promise(function (resolve, reject) {
+      if (window.qrcode) { resolve(); return; }
+      var s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('QRコードの部品を読み込めませんでした')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function showQr(on) {
+    var boxes = document.querySelectorAll('.tag-card');
+    if (!on) {
+      boxes.forEach(function (card) { $('.qr', card).hidden = true; });
+      return;
+    }
+    loadQrLib().then(function () {
+      boxes.forEach(function (card) {
+        var box = $('.qr', card);
+        if (!box.innerHTML) {
+          var qr = window.qrcode(0, 'M');
+          qr.addData(recordUrl(card.getAttribute('data-id'), 'qr'));
+          qr.make();
+          box.innerHTML = qr.createSvgTag(4, 8) + '<span class="qr-caption">スマホのカメラで読み取ると記録できます</span>';
+        }
+        box.hidden = false;
+      });
+    }).catch(function (e) { toast(errMsg(e), { error: true }); });
+  }
+
+  // ---- イベント ----
+
+  $('#who').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-user]');
+    if (!b) return;
+    user = b.getAttribute('data-user');
+    storage.set(USER_KEY, user);
+    renderWho();
+  });
+
+  $('#main').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-act]');
+    if (!btn) return;
+    var card = btn.closest('[data-id]');
+    var id = card && card.getAttribute('data-id');
+    switch (btn.getAttribute('data-act')) {
+      case 'toggle':
+        openId = openId === id ? null : id;
+        renderMain();
+        break;
+      case 'done':
+        markDone(id, '');
+        break;
+      case 'yesterday':
+        markDone(id, addDays(data.today, -1));
+        break;
+      case 'date': {
+        var v = $('.date-input', card).value;
+        if (!v) { toast('やった日を選んでください'); return; }
+        markDone(id, v);
+        break;
+      }
+      case 'copy':
+        copyUrl($('.url', card), btn);
+        break;
+    }
+  });
+
+  $('#main').addEventListener('toggle', function (ev) {
+    if (ev.target.matches && ev.target.matches('details[data-group="off"]')) offOpen = ev.target.open;
+  }, true);
+
+  $('#main').addEventListener('change', function (ev) {
+    if (ev.target.id === 'qrToggle') showQr(ev.target.checked);
+  });
+
+  $('#refreshBtn').addEventListener('click', function () { refresh(false); });
+
+  // ホーム画面から開き直したときなどに最新にする
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && Date.now() - lastFetch > 60000) refresh(true);
+  });
+
+  user = initialUser();
+  if (BOOT.view === 'tags') $('#title').textContent = 'NFCタグ・QRコード';
+  renderAll();
+})();
+};
+PAGES.record = function () {
+(function () {
+  'use strict';
+
+  var BOOT = window.BOOT;
+  var USER_KEY = 'kaji.user';
+  var members = BOOT.members || [];
+  var task = BOOT.task;
+  var body = document.getElementById('recBody');
+  var current = null; // 直前の記録 {logId, user}
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var storage = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* 毎回選んでもらう */ } }
+  };
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fn].apply(runner, args);
+    });
+  }
+  function errMsg(e) { return (e && e.message) || String(e); }
+  function dashboardLink(cls) {
+    if (!BOOT.baseUrl) return '';
+    return '<a class="btn ' + cls + '" href="' + esc(BOOT.baseUrl + (BOOT.linkPrefix || '?') + 'k=' + encodeURIComponent(BOOT.key)) + '">一覧を見る</a>';
+  }
+
+  function show(html) { body.innerHTML = html; }
+
+  function showPicker(message) {
+    show(
+      (message ? '<p class="rec-sub">' + esc(message) + '</p>' : '') +
+      '<p class="rec-q">誰がやりましたか？</p>' +
+      '<div class="rec-members">' + members.map(function (m) {
+        return '<button type="button" class="btn btn-primary" data-user="' + esc(m) + '">' + esc(m) + '</button>';
+      }).join('') + '</div>' +
+      '<label class="remember"><input type="checkbox" id="remember" checked> この端末では次から自動で記録する</label>'
+    );
+  }
+
+  function showSaving() {
+    show('<div class="rec-status"><span class="spin"></span><p>記録しています…</p></div>');
+  }
+
+  function showDone(res, user) {
+    var s = res.data.statuses.filter(function (x) { return x.id === task.id; })[0] || task;
+    show(
+      '<div class="rec-check">✓</div>' +
+      '<p class="rec-msg">記録しました</p>' +
+      '<dl class="rec-info">' +
+        (user ? '<div><dt>やった人</dt><dd>' + esc(user) + '</dd></div>' : '') +
+        (s.dueShort ? '<div><dt>次回の目安</dt><dd>' + esc(s.dueShort) + '（' + esc(s.interval) + '日後）</dd></div>' : '') +
+      '</dl>' +
+      '<div class="rec-actions">' +
+        '<button type="button" class="btn btn-ghost" id="undoBtn">取り消す</button>' +
+        dashboardLink('btn-primary') +
+      '</div>' +
+      (members.length > 1 ? '<p class="rec-hint">やった人が違うときは「取り消す」から選び直せます</p>' : '')
+    );
+  }
+
+  function showDuplicate(res) {
+    show(
+      '<div class="rec-check dup">✓</div>' +
+      '<p class="rec-msg">記録済みです</p>' +
+      '<p class="rec-sub">' + (res.log.minutesAgo > 0 ? esc(res.log.minutesAgo) + '分前に' : 'たった今') +
+        esc(res.log.by || '') + 'が記録しています</p>' +
+      '<div class="rec-actions">' + dashboardLink('btn-primary') + '</div>'
+    );
+  }
+
+  function showError(message, retry) {
+    show(
+      '<p class="rec-msg err">記録できませんでした</p>' +
+      '<p class="rec-sub">' + esc(message) + '</p>' +
+      '<div class="rec-actions">' +
+        (retry ? '<button type="button" class="btn btn-primary" id="retryBtn">もう一度</button>' : '') +
+        dashboardLink('btn-ghost') +
+      '</div>'
+    );
+    var b = document.getElementById('retryBtn');
+    if (b) b.onclick = retry;
+  }
+
+  function record(user) {
+    showSaving();
+    call('apiDone', BOOT.key, task.id, user, '', BOOT.source || 'nfc')
+      .then(function (res) {
+        if (res.duplicate) { showDuplicate(res); return; }
+        current = { logId: res.logId, user: user };
+        showDone(res, user);
+        // Discord への投稿は画面表示の後で（待たない）
+        call('apiAfterChange', BOOT.key, { type: 'done', logId: res.logId }).catch(function () {});
+      })
+      .catch(function (e) {
+        showError(errMsg(e), function () { record(user); });
+      });
+  }
+
+  function undo() {
+    if (!current) return;
+    var who = current.user;
+    showSaving();
+    call('apiUndo', BOOT.key, current.logId)
+      .then(function (res) {
+        current = null;
+        if (res.ok) call('apiAfterChange', BOOT.key, { type: 'undo', taskId: res.taskId, by: who }).catch(function () {});
+        if (members.length) showPicker('取り消しました。やった人を選び直すと記録します。');
+        else show('<p class="rec-msg">取り消しました</p><div class="rec-actions">' + dashboardLink('btn-primary') + '</div>');
+      })
+      .catch(function (e) { showError(errMsg(e)); });
+  }
+
+  body.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-user]');
+    if (b) {
+      var user = b.getAttribute('data-user');
+      var remember = document.getElementById('remember');
+      if (!remember || remember.checked) storage.set(USER_KEY, user);
+      record(user);
+      return;
+    }
+    if (ev.target.closest('#undoBtn')) undo();
+  });
+
+  // ---- 開始 ----
+
+  if (!task) {
+    document.getElementById('recName').textContent = '家事が見つかりません';
+    showError('「' + BOOT.taskId + '」という家事は登録されていません。タグのURLを確認してください。');
+    return;
+  }
+  document.getElementById('recEmoji').textContent = task.emoji;
+  document.getElementById('recName').textContent = task.name;
+  document.title = task.name + ' | 記録';
+
+  if (!members.length) { record(''); return; }
+  var initial = '';
+  if (BOOT.user && members.indexOf(BOOT.user) >= 0) {
+    initial = BOOT.user;
+    storage.set(USER_KEY, initial);
+  } else {
+    var saved = storage.get(USER_KEY);
+    if (saved && members.indexOf(saved) >= 0) initial = saved;
+    else if (members.length === 1) initial = members[0];
+  }
+  if (initial) record(initial);
+  else showPicker();
+})();
+};
+// 公開用の画面の入口。鍵とアプリの住所は、この中には書かれていない（2人のURLの # の後ろから受け取る）
+(function () {
+  'use strict';
+
+  var CONF_KEY = 'kaji.conf';
+  var API_BASE = 'https://script.google.com/macros/s/';
+
+  function parse(text) {
+    var out = {};
+    String(text || '').replace(/^#/, '').split('&').forEach(function (pair) {
+      var i = pair.indexOf('=');
+      if (i <= 0) return;
+      try { out[decodeURIComponent(pair.slice(0, i))] = decodeURIComponent(pair.slice(i + 1)); } catch (e) { /* 壊れた値は無視 */ }
+    });
+    return out;
+  }
+  // 住所と鍵は必ず組で使う（保存した鍵を、別の住所へ送らないため）
+  function validConf(p) {
+    return p && /^[A-Za-z0-9_-]{20,200}$/.test(p.a || '') && /^[A-Za-z0-9]{8,64}$/.test(p.k || '') ? { a: p.a, k: p.k } : null;
+  }
+  function loadConf() {
+    try { return validConf(JSON.parse(window.localStorage.getItem(CONF_KEY))); } catch (e) { return null; }
+  }
+  function saveConf(conf) {
+    try { window.localStorage.setItem(CONF_KEY, JSON.stringify(conf)); } catch (e) { /* 保存できなくてもURLがあれば動く */ }
+  }
+
+  var params = parse(window.location.hash);
+  var conf = validConf(params);
+  if (!conf && !params.a && !params.k) conf = loadConf();
+
+  // Googleのログイン情報は送らない（credentials: 'omit'）。複数アカウントでも開けるようにするため
+  function rpc(name, args) {
+    return fetch(API_BASE + conf.a + '/exec', {
+      method: 'POST',
+      credentials: 'omit',
+      body: JSON.stringify({ rpc: name, args: args })
+    })
+      .then(function (r) { return r.json(); })
+      .catch(function () { throw new Error('通信できませんでした。電波のよいところで、もう一度お試しください'); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.error);
+        return j.result;
+      });
+  }
+
+  function runner(ok, ng) {
+    return new Proxy({}, {
+      get: function (_, name) {
+        if (name === 'withSuccessHandler') return function (h) { return runner(h, ng); };
+        if (name === 'withFailureHandler') return function (h) { return runner(ok, h); };
+        return function () { rpc(name, Array.prototype.slice.call(arguments)).then(ok, ng); };
+      }
+    });
+  }
+  window.google = { script: { run: runner(null, null) } };
+
+  var root = document.getElementById('root');
+
+  function gate(title, message, button, onClick) {
+    root.innerHTML = '<main class="gate"><div class="gate-icon" aria-hidden="true">🔒</div><h1></h1><p></p><button type="button" class="btn btn-primary"></button></main>';
+    root.querySelector('h1').textContent = title;
+    root.querySelector('p').textContent = message;
+    var b = root.querySelector('button');
+    b.textContent = button;
+    b.onclick = onClick;
+  }
+
+  function askUrl(message) {
+    gate('鍵がありません', message, '自分のURLを入れる', function () {
+      var text = window.prompt('自分用のURLを貼り付けてください');
+      if (!text) return;
+      var p = parse(text.slice(text.indexOf('#') + 1));
+      if (!validConf(p)) { askUrl('URLが正しくないようです。もう一度、自分用のURLを確認してください。'); return; }
+      window.location.hash = text.slice(text.indexOf('#'));
+      window.location.reload();
+    });
+  }
+
+  function start() {
+    root.innerHTML = '<main class="gate"><span class="spin"></span><p>読み込んでいます…</p></main>';
+    rpc('apiBoot', [conf.k, { t: params.t, u: params.u, s: params.s, view: params.view }])
+      .then(function (boot) {
+        saveConf(conf); // 開けたときだけ覚える
+        boot.baseUrl = window.location.origin + window.location.pathname;
+        boot.linkPrefix = '#a=' + conf.a + '&';
+        window.BOOT = boot;
+        var page = params.t ? 'record' : 'index';
+        document.getElementById('css-' + page).media = 'all';
+        root.innerHTML = '';
+        root.appendChild(document.getElementById('page-' + page).content.cloneNode(true));
+        PAGES[page]();
+      })
+      .catch(function (e) {
+        gate('開けませんでした', e.message, 'もう一度', start);
+      });
+  }
+
+  window.addEventListener('hashchange', function () { window.location.reload(); });
+
+  if (conf) start();
+  else askUrl('このページは、鍵の入った自分用のURLからだけ使えます。');
+})();
+</script>
+</body>
+</html>

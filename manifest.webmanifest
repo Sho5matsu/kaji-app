@@ -1,0 +1,12 @@
+{
+  "name": "家事ダッシュボード",
+  "short_name": "家事",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
