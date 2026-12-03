@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/mdGEQQc2llvPSryzFPO7XymlXFoMTlj49kD15Yhnqc=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DGCME1QgTSWikXXzkQuITiYVw2EmqlsBsGwEfyvrhJQ=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -363,6 +363,21 @@
   .season-row { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; font-size: 13.5px; }
   .season-row .in { padding: 0 6px; min-height: 44px; text-align: center; flex: 1; min-width: 0; }
   .season-row .sheet-x, .cat-row .sheet-x { flex: none; width: 40px; }
+  .time-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+  .time-row .in { flex: 1; min-width: 0; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .days .lab { width: 100%; padding: 0; }
+  .sheet label.sw { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; margin: 0; color: var(--text); cursor: pointer; position: relative; }
+  .sw-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sw-text b { font-size: 15px; font-weight: 600; }
+  .sheet .sw-text small { margin: 0; font-weight: 400; }
+  .sw input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .sw i { flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; transition: background .15s; }
+  .sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+  .sw input:checked + i { background: var(--accent); }
+  .sw input:checked + i::after { transform: translateX(20px); }
+  .sw input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #remindMore[hidden], .sheet .btn[hidden] { display: none; }
   .more { border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 12px; }
   .more > summary { font-size: 14px; font-weight: 700; min-height: 40px; cursor: pointer; }
   .cat-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -448,7 +463,7 @@
 <nav class="tabs" id="tabs" aria-label="画面の切り替え">
   <button type="button" data-tab="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.5 1.5L8 5M4 12.5L5.5 14 8 11.5M4 19l1.5 1.5L8 18M11.5 6.5H20M11.5 13H20M11.5 19.5H20"/></svg>一覧</button>
   <button type="button" data-tab="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>カレンダー</button>
-  <button type="button" data-tab="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.500 19z"/><path d="M14 6.500l3.500 3.500"/></svg>家事の編集</button>
+  <button type="button" data-tab="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.500h8.500M17.500 7.500H20M4 16.500h2.500M11.500 16.500H20"/><circle cx="15" cy="7.500" r="2.500"/><circle cx="9" cy="16.500" r="2.500"/></svg>設定</button>
 </nav>
 <div class="veil" id="veil" hidden></div>
 <div class="toast above" id="toast" role="status" aria-live="polite" hidden></div>
@@ -475,7 +490,7 @@ PAGES.index = function () {
     { key: 'soon', icon: '🟡', title: 'もうすぐ', statuses: ['soon'] },
     { key: 'ok', icon: '🟢', title: 'OK', statuses: ['ok'] },
     { key: 'error', icon: '⚠️', title: '設定エラー', statuses: ['error'],
-      hint: '「家事の編集」で、間隔や季節の設定を確認してください。' },
+      hint: '「設定」で、間隔や季節の設定を確認してください。' },
     { key: 'off', icon: '💤', title: 'シーズンオフ', statuses: ['off'], collapsible: true }
   ];
   var COLORS = {
@@ -485,6 +500,7 @@ PAGES.index = function () {
   var EMOJIS = ['🧹', '🧽', '🧺', '🧼', '🚽', '🛁', '🚰', '🚿', '🌀', '💨', '🔥', '🍽️', '🍱', '🧊', '❄️', '🌬️', '💧', '🛏️', '🛋️', '📚', '🪟', '🚪', '🗑️', '🌱', '👕', '🐾'];
   var INTERVALS = [[1, '毎日'], [3, '3日'], [7, '1週間'], [14, '2週間'], [30, '1か月'], [60, '2か月'], [90, '3か月'], [180, '半年']];
   var WEEK = '日月火水木金土';
+  var MAX_TIMES = 4;
 
   var isTags = BOOT.view === 'tags';
   var data = BOOT.data;
@@ -567,7 +583,7 @@ PAGES.index = function () {
 
   function renderAll() {
     if (filterCat !== null && usedCategories().every(function (c) { return c.name !== filterCat; })) filterCat = null;
-    $('#title').textContent = isTags ? 'NFCタグ・QRコード' : { list: '家事', calendar: 'カレンダー', edit: '家事の編集' }[tab];
+    $('#title').textContent = isTags ? 'NFCタグ・QRコード' : { list: '家事', calendar: 'カレンダー', edit: '設定' }[tab];
     $('#todayLabel').textContent = longDate(data.today);
     $all('#tabs button').forEach(function (b) {
       if (b.getAttribute('data-tab') === tab) b.setAttribute('aria-current', 'page');
@@ -624,7 +640,7 @@ PAGES.index = function () {
   function listHtml() {
     var shown = data.statuses.filter(function (s) { return inFilter(s.category); });
     if (!data.statuses.length) {
-      return '<p class="empty">家事がまだありません。<br>下の「家事の編集」から追加してください。</p>';
+      return '<p class="empty">家事がまだありません。<br>下の「設定」から追加してください。</p>';
     }
     var html = summaryHtml(shown) + filtersHtml() + GROUPS.map(function (g) {
       var items = shown.filter(function (s) { return g.statuses.indexOf(s.status) >= 0; });
@@ -686,6 +702,7 @@ PAGES.index = function () {
     if (s.lastDone) rows.push('<div class="kv"><span>前回</span><span>' + esc(dateW(s.lastDone)) + (s.lastBy ? '・' + esc(s.lastBy) : '') + '</span></div>');
     if (s.dueDate && s.status !== 'off') rows.push('<div class="kv"><span>次回</span><span>' + esc(dateW(s.dueDate)) + ' ごろ</span></div>');
     if (s.area) rows.push('<div class="kv"><span>場所</span><span>' + esc(s.area) + '</span></div>');
+    if (s.remind === false) rows.push('<div class="kv"><span>お知らせ</span><span>🔕 入れない</span></div>');
     if (s.note) rows.push('<p class="note">' + esc(s.note) + '</p>');
     if (s.error) rows.push('<p class="note err">' + esc(s.error) + '</p>');
     return '<div class="detail">' + rows.join('') +
@@ -828,20 +845,20 @@ PAGES.index = function () {
       });
   }
 
-  // ---- 家事の編集 ----
+  // ---- 設定 ----
 
   function editHtml() {
     var tasks = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
-    var html = '<div class="edit-top">' +
+    var html = remindHtml() + '<section class="sec"><h2 class="sec-head"><span>🧹 家事</span></h2><div class="edit-top">' +
       '<button type="button" class="btn btn-primary" data-act="add">＋ 家事を追加</button>' +
-      '<button type="button" class="btn btn-ghost" data-act="cats">カテゴリと色</button></div>';
+      '<button type="button" class="btn btn-ghost" data-act="cats">カテゴリと色</button></div></section>';
     html += usedCategories().map(function (c) {
       var items = tasks.filter(function (s) { return catOf(s.category).name === c.name; });
       if (!items.length) return '';
       return '<section class="sec ' + catCls(c.color) + '"><h2 class="sec-head"><span><i class="dot"></i> ' + esc(c.name) + '</span><span class="count">' + items.length + '件</span></h2>' +
         '<div class="rows">' + items.map(function (s) {
           return '<button type="button" class="row" data-act="edit" data-id="' + esc(s.id) + '"><span class="emoji" aria-hidden="true">' + esc(s.emoji) + '</span>' +
-            '<span class="row-text"><b>' + esc(s.name) + '</b><small>' + esc(s.scheduleText) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>';
+            '<span class="row-text"><b>' + esc(s.name) + '</b><small>' + (s.remind === false ? '🔕 ' : '') + esc(s.scheduleText) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>';
         }).join('') + '</div></section>';
     }).join('');
     if (data.hidden && data.hidden.length) {
@@ -853,6 +870,31 @@ PAGES.index = function () {
         }).join('') + '</div>');
     }
     return html + '<footer class="foot">' + (BOOT.baseUrl ? '<a href="' + esc(pageUrl({ k: BOOT.key, view: 'tags' })) + '">📡 NFCタグ・QRコード用のURL</a>' : '') + '</footer>';
+  }
+
+  function remindText(r) {
+    if (!r.on) return '時刻のお知らせはオフ';
+    var days = r.days.length === 7 ? '毎日'
+      : r.days.join() === '1,2,3,4,5' ? '平日'
+      : r.days.join() === '0,6' ? '土日'
+      : r.days.map(function (d) { return WEEK.charAt(d); }).join('・');
+    return days + ' ' + r.times.map(timeText).join('、');
+  }
+
+  function timeText(t) { return +t.slice(0, 2) + ':' + t.slice(3); }
+
+  function remindHtml() {
+    var r = data.remind;
+    if (!r) return '';
+    var row = function (act, icon, title, text) {
+      return '<button type="button" class="row" data-act="' + act + '"><span class="emoji" aria-hidden="true">' + icon + '</span>' +
+        '<span class="row-text"><b>' + title + '</b><small>' + esc(text) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>';
+    };
+    return '<section class="sec"><h2 class="sec-head">🔔 Discordのお知らせ</h2><div class="rows">' +
+      (r.connected
+        ? row('remind', '⏰', 'お知らせの設定', remindText(r)) + row('testremind', '📨', 'ためしに送る', '今の設定で、今すぐ1回送ります')
+        : row('remind', '⏰', 'お知らせの設定', 'Discordの通知先がまだ登録されていません')) +
+      '</div></section>';
   }
 
   // ---- 入力画面（下から出る） ----
@@ -899,6 +941,11 @@ PAGES.index = function () {
     return '<label class="radio ' + (cls || '') + '"><input type="' + type + '" name="' + name + '" value="' + esc(value) + '"' + (checked ? ' checked' : '') + '><span class="lab">' + label + '</span></label>';
   }
 
+  function switchHtml(name, checked, label, hint) {
+    return '<label class="sw"><span class="sw-text"><b>' + label + '</b>' + (hint ? '<small>' + hint + '</small>' : '') + '</span>' +
+      '<input type="checkbox" role="switch" name="' + name + '"' + (checked ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
+  }
+
   function openTask(id) {
     var s = id ? taskOf(id) : null;
     if (id && !s) return;
@@ -918,6 +965,7 @@ PAGES.index = function () {
       '<div class="f"><label for="fInterval">どのくらいの間隔でやる？</label><div class="inline"><input class="in" id="fInterval" name="intervalDays" type="number" inputmode="numeric" min="1" max="999" value="' + esc(e.intervalDays) + '">日ごと</div>' +
         '<div class="picks">' + INTERVALS.map(function (x) { return '<button type="button" class="pick" data-act="interval" data-n="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
       (s ? '' : '<div class="f"><label for="fLast">前回やった日（わかれば）</label><input class="in" id="fLast" name="lastDone" type="date" max="' + esc(data.today) + '"></div>') +
+      '<div class="f">' + switchHtml('remind', !s || s.remind !== false, 'お知らせに入れる', 'オフにすると、Discordの「今日の家事」に出ません') + '</div>' +
       '<div class="f"><label for="fArea">場所（なくてもOK）</label><input class="in" id="fArea" name="area" value="' + esc(s ? s.area : '') + '" maxlength="20" list="areaList" autocomplete="off">' +
         '<datalist id="areaList">' + areas().map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist></div>' +
       '<div class="f"><label for="fNote">メモ（なくてもOK）</label><textarea class="in" id="fNote" name="note" maxlength="200">' + esc(s ? s.note : '') + '</textarea></div>' +
@@ -1007,6 +1055,11 @@ PAGES.index = function () {
     return el ? el.value.trim() : '';
   }
 
+  function isOn(name) {
+    var el = $('.sheet [name="' + name + '"]');
+    return !!el && el.checked;
+  }
+
   function saveTask() {
     var st = sheetState;
     var raw = $('.sheet [name="seasonRaw"]');
@@ -1019,6 +1072,7 @@ PAGES.index = function () {
       intervalDays: Number(val('intervalDays')),
       area: val('area'),
       note: val('note'),
+      remind: isOn('remind'),
       lastDone: st.isNew ? val('lastDone') : '',
       activeMonths: monthsText($all('.sheet [name="month"]:checked').map(function (c) { return +c.value; })),
       seasonInterval: raw ? raw.value.trim() : $all('.season-row').map(function (r) {
@@ -1057,7 +1111,7 @@ PAGES.index = function () {
   function hideTask() {
     var s = taskOf(sheetState.id);
     if (!window.confirm('「' + (s ? s.name : 'この家事') + '」をしまいますか？\n一覧に出なくなります。記録は残り、いつでも戻せます。')) return;
-    submit(call('apiHideTask', BOOT.key, sheetState.id, true), 'しまいました。「家事の編集」の下から戻せます');
+    submit(call('apiHideTask', BOOT.key, sheetState.id, true), 'しまいました。「設定」の下から戻せます');
   }
 
   function restoreTask(id, btn) {
@@ -1099,6 +1153,72 @@ PAGES.index = function () {
     });
     if (list.some(function (c) { return !c.name; })) { formError('カテゴリの名前を入れてください'); return; }
     submit(call('apiSaveCategories', BOOT.key, list, sheetState.base), 'カテゴリを保存しました');
+  }
+
+  function timeRowHtml(t) {
+    var opts = '';
+    for (var i = 0; i < 48; i++) {
+      var v = pad(Math.floor(i / 2)) + (i % 2 ? ':30' : ':00');
+      opts += '<option value="' + v + '"' + (v === t ? ' selected' : '') + '>' + timeText(v) + '</option>';
+    }
+    return '<div class="time-row"><select class="in" aria-label="お知らせの時刻">' + opts + '</select>' +
+      '<button type="button" class="sheet-x" data-act="rowdel" aria-label="この時刻を消す">✕</button></div>';
+  }
+
+  function openRemind() {
+    var r = data.remind;
+    openSheet('お知らせの設定',
+      '<p class="form-err" role="alert"></p>' +
+      '<div class="f">' + switchHtml('on', r.on, '今日の家事を知らせる', '決めた時刻に、やりどきの家事をDiscordに送ります') + '</div>' +
+      '<div id="remindMore"' + (r.on ? '' : ' hidden') + '>' +
+        '<div class="f"><span class="f-label">時刻（' + MAX_TIMES + 'つまで）</span><div id="times">' + r.times.map(timeRowHtml).join('') + '</div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="addtime">＋ 時刻を足す</button><small>15分ほど遅れて届くことがあります。</small></div>' +
+        '<fieldset class="f"><legend>曜日</legend><div class="days">' +
+          [1, 2, 3, 4, 5, 6, 0].map(function (d) { return radioHtml('checkbox', 'day', d, r.days.indexOf(d) >= 0, WEEK.charAt(d)); }).join('') + '</div></fieldset>' +
+        '<div class="f">' +
+          switchHtml('soon', r.soon, '「もうすぐ」の家事も入れる', '') +
+          switchHtml('always', !r.skipEmpty, 'やりどきがない日も送る', 'オフにすると、やりどきの家事があるときだけ届きます') +
+          switchHtml('everyone', r.everyone, '@everyone を付ける', 'チャンネルの全員に通知が鳴りやすくなります') +
+        '</div></div>' +
+      '<div class="f">' + switchHtml('doneLog', r.doneLog, '「やりました」を知らせる', '家事を記録・取り消したときに、Discordに流します') + '</div>' +
+      '<div class="f"><small>ここでの設定は2人に共通です。1つの家事だけ外したいときは、その家事の編集から「お知らせに入れる」をオフにします。</small></div>',
+      '<button type="button" class="btn btn-primary" data-act="save">保存</button>', { kind: 'remind' });
+    showAddTime();
+  }
+
+  // 足すときの最初の時刻: まだ使っていないもの
+  function nextTime() {
+    var used = $all('.time-row select').map(function (s) { return s.value; });
+    return ['08:00', '20:00', '12:00', '18:00', '07:00'].filter(function (t) { return used.indexOf(t) < 0; })[0];
+  }
+
+  function showAddTime() {
+    var b = $('.sheet [data-act="addtime"]');
+    if (b) b.hidden = $all('.time-row').length >= MAX_TIMES;
+  }
+
+  function saveRemind() {
+    var input = {
+      on: isOn('on'),
+      times: $all('.time-row select').map(function (s) { return s.value; }),
+      days: $all('.sheet [name="day"]:checked').map(function (c) { return +c.value; }),
+      soon: isOn('soon'),
+      skipEmpty: !isOn('always'),
+      everyone: isOn('everyone'),
+      doneLog: isOn('doneLog')
+    };
+    if (input.on && !input.times.length) { formError('時刻を1つ以上入れてください'); return; }
+    if (input.on && !input.days.length) { formError('曜日を1つ以上選んでください'); return; }
+    submit(call('apiSaveRemind', BOOT.key, input), 'お知らせの設定を保存しました');
+  }
+
+  function testRemind(btn) {
+    if (!window.confirm('今日のお知らせを、Discordに1回送りますか？')) return;
+    btn.disabled = true;
+    toast('送っています…');
+    call('apiTestRemind', BOOT.key).then(function () { toast('Discordに送りました'); })
+      .catch(function (e) { toast('送れませんでした: ' + errMsg(e), { error: true }); })
+      .then(function () { btn.disabled = false; });
   }
 
   // ---- NFC・QR ----
@@ -1316,6 +1436,8 @@ PAGES.index = function () {
       case 'add': openTask(null); break;
       case 'edit': openTask(id); break;
       case 'cats': openCategories(); break;
+      case 'remind': openRemind(); break;
+      case 'testremind': testRemind(btn); break;
       case 'restore': restoreTask(id, btn); break;
       case 'copy': copyUrl($('.url', card), btn); break;
     }
@@ -1337,12 +1459,13 @@ PAGES.index = function () {
     var act = btn.getAttribute('data-act');
     if (act === 'close') { closeSheet(false); return; }
     if (sheetState.saving) return;
-    if (act === 'save') { if (sheetState.kind === 'task') saveTask(); else saveCategories(); return; }
+    if (act === 'save') { ({ task: saveTask, cats: saveCategories, remind: saveRemind })[sheetState.kind](); return; }
     if (act === 'hide') { hideTask(); return; }
     sheetState.dirty = true;
     if (act === 'emoji') $('.sheet [name="emoji"]').value = btn.textContent;
     if (act === 'interval') $('.sheet [name="intervalDays"]').value = btn.getAttribute('data-n');
-    if (act === 'rowdel') btn.parentNode.remove();
+    if (act === 'rowdel') { btn.parentNode.remove(); showAddTime(); }
+    if (act === 'addtime') { $('#times').insertAdjacentHTML('beforeend', timeRowHtml(nextTime())); showAddTime(); }
     if (act === 'addseason') $('#seasons').insertAdjacentHTML('beforeend', seasonRowHtml({ from: 6, to: 9, days: val('intervalDays') || 7 }));
     if (act === 'addcat') {
       var names = Object.keys(COLORS);
@@ -1355,6 +1478,7 @@ PAGES.index = function () {
   $('#veil').addEventListener('input', function (ev) {
     if (!sheetState) return;
     sheetState.dirty = true;
+    if (ev.target.name === 'on') $('#remindMore').hidden = !ev.target.checked;
     var row = ev.target.closest('.cat-row');
     if (row && ev.target.tagName === 'SELECT') row.className = 'cat-row ' + catCls(ev.target.value);
   });
