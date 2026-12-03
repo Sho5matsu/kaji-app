@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DGCME1QgTSWikXXzkQuITiYVw2EmqlsBsGwEfyvrhJQ=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BroGdjvDm7Pthw+W50VRh8B9iR0V5w0RMlbI7cidjYE=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -365,8 +365,15 @@
   .season-row .sheet-x, .cat-row .sheet-x { flex: none; width: 40px; }
   .time-row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
   .time-row .in { flex: 1; min-width: 0; }
-  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-  .days .lab { width: 100%; padding: 0; }
+  .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .days .radio { display: flex; min-width: 0; }
+  .days .radio .lab { width: 100%; padding: 0; justify-content: center; }
+  .who-pick { display: grid; gap: 10px; margin: 4px 0 14px; }
+  .who-pick .btn { min-height: 56px; font-size: 17px; }
+  .problem { background: var(--red-soft); color: var(--red); border-radius: 12px; padding: 12px 14px; margin: 0 0 8px; font-size: 13.5px; font-weight: 600; line-height: 1.6; }
+  .tabs button { position: relative; }
+  .tabs button.alert::after { content: ''; position: absolute; top: 8px; left: calc(50% + 10px); width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+  .sheet-foot[hidden] { display: none; }
   .sheet label.sw { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; margin: 0; color: var(--text); cursor: pointer; position: relative; }
   .sw-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .sw-text b { font-size: 15px; font-weight: 600; }
@@ -518,7 +525,10 @@ PAGES.index = function () {
   var calTask = null; // 1つの家事だけ見るとき {id, name, emoji}
   var hist = {}; // 月 → 記録
   var histLoading = {};
+  var histFail = {}; // 読み込めなかった月
+  var stale = !!BOOT.cached; // 前回の一覧を出していて、まだ新しくなっていない
   var sheetState = null;
+  var refreshing = false;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -539,6 +549,25 @@ PAGES.index = function () {
       runner[fn].apply(runner, args);
     });
   }
+  // 返事が遅いときは、待っていることを知らせる
+  function withSlowNote(promise, message) {
+    var timer = setTimeout(function () { toast(message); }, 6000);
+    var stop = function () { clearTimeout(timer); };
+    promise.then(stop, stop);
+    return promise;
+  }
+  // 新しい一覧を受け取る。後から届いた古い返事で、記録したものが戻って見えないようにする
+  function setData(d) {
+    lastFetch = Date.now();
+    hist = {};
+    histFail = {};
+    if (!d || (d.at && data && data.at && d.at < data.at)) return;
+    data = d;
+    if (window.KAJI_SAVE) window.KAJI_SAVE(d);
+  }
+  function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  // この端末の時計での、日本の今日（日付をまたいで開いたままでも正しい日になる）
+  function todayKey() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
   function errMsg(e) { return (e && e.message) || String(e); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dayNum(key) { var p = key.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
@@ -584,7 +613,9 @@ PAGES.index = function () {
   function renderAll() {
     if (filterCat !== null && usedCategories().every(function (c) { return c.name !== filterCat; })) filterCat = null;
     $('#title').textContent = isTags ? 'NFCタグ・QRコード' : { list: '家事', calendar: 'カレンダー', edit: '設定' }[tab];
-    $('#todayLabel').textContent = longDate(data.today);
+    $('#todayLabel').textContent = longDate(todayKey()) + (stale === 'error' ? '・前回の内容です（更新できませんでした）' : stale ? '・更新しています…' : '');
+    $('#refreshBtn').classList.toggle('loading', refreshing || stale === true);
+    $('#tabs [data-tab="edit"]').classList.toggle('alert', !!(data.remind && data.remind.problem));
     $all('#tabs button').forEach(function (b) {
       if (b.getAttribute('data-tab') === tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -612,9 +643,14 @@ PAGES.index = function () {
     // 横に動かしたカテゴリの列が、描き直すたびに左端へ戻らないようにする
     var old = $('.filters', main);
     var left = old ? old.scrollLeft : 0;
+    // 入れかけの日付も残す
+    var typed = $('.date-input', main);
+    var keep = typed && typed.value ? { id: typed.closest('[data-id]').getAttribute('data-id'), value: typed.value } : null;
     main.innerHTML = isTags ? tagsHtml() : tab === 'calendar' ? calendarHtml() : tab === 'edit' ? editHtml() : listHtml();
     var now = $('.filters', main);
     if (now) now.scrollLeft = left;
+    var input = keep && $('.date-input', main);
+    if (input && input.closest('[data-id]').getAttribute('data-id') === keep.id) input.value = keep.value;
     if (!isTags && tab === 'calendar') loadMonth();
   }
 
@@ -708,7 +744,7 @@ PAGES.index = function () {
     return '<div class="detail">' + rows.join('') +
       '<div class="detail-actions">' +
         '<button type="button" class="btn btn-ghost" data-act="yesterday">昨日やった</button>' +
-        '<input type="date" class="date-input" aria-label="やった日" max="' + esc(data.today) + '">' +
+        '<input type="date" class="date-input" aria-label="やった日" max="' + esc(todayKey()) + '">' +
         '<button type="button" class="btn btn-ghost" data-act="date">この日で記録</button>' +
       '</div><div class="detail-actions">' +
         '<button type="button" class="btn btn-ghost" data-act="taskcal">これまでの記録</button>' +
@@ -778,7 +814,8 @@ PAGES.index = function () {
         ' aria-label="' + longDate(d) + (done.length ? ' やった家事' + done.length + '件' : '') + (next.length ? ' 目安' + next.length + '件' : '') + '">' +
         '<span class="cal-n">' + (i + 1) + '</span><span class="cal-marks" aria-hidden="true">' + shown.join('') + '</span></button>';
     }
-    var loading = !hist[calMonth];
+    var failed = !hist[calMonth] && histFail[calMonth];
+    var loading = !hist[calMonth] && !failed;
     var top = calTask
       ? '<div class="only"><span>' + esc(calTask.emoji) + ' ' + esc(calTask.name) + ' だけ表示中</span><button type="button" class="btn btn-ghost btn-sm" data-act="calall">すべて見る</button></div>'
       : filtersHtml();
@@ -791,10 +828,10 @@ PAGES.index = function () {
       '<div class="cal-grid">' + WEEK.split('').map(function (c, n) {
         return '<span class="cal-w' + (n === 0 ? ' sun' : n === 6 ? ' sat' : '') + '">' + c + '</span>';
       }).join('') + cells + '</div>' +
-      '<p class="cal-sum">' + (loading ? '読み込んでいます…' : sumText(entries)) + '</p>' +
+      '<p class="cal-sum">' + (loading ? '読み込んでいます…' : failed ? '記録を読み込めませんでした <button type="button" class="btn btn-ghost btn-sm" data-act="reload">もう一度</button>' : sumText(entries)) + '</p>' +
     '</section>' +
     '<p class="cal-legend"><span><i class="mark cat c-green"></i>やった</span><span><i class="mark plan cat c-green"></i>次の目安</span></p>' +
-    (calDay.slice(0, 7) === calMonth ? dayHtml(byDay[calDay] || [], calDay >= data.today ? plan[calDay] || [] : [], loading) : '');
+    (calDay.slice(0, 7) === calMonth ? dayHtml(byDay[calDay] || [], calDay >= data.today ? plan[calDay] || [] : [], loading || failed) : '');
   }
 
   function sumText(entries) {
@@ -830,14 +867,13 @@ PAGES.index = function () {
   function loadMonth() {
     var m = calMonth;
     var box = hist; // 読み込み中に記録が変わったら（hist が新しくなったら）、届いた結果は使わずに読み直す
-    if (box[m] || histLoading[m]) return;
+    if (box[m] || histLoading[m] || histFail[m]) return;
     histLoading[m] = true;
     call('apiHistory', BOOT.key, m)
       .then(function (res) { box[m] = res.entries; })
       .catch(function (e) {
-        box[m] = [];
-        toast('記録を読み込めませんでした: ' + errMsg(e), { error: true });
-        setTimeout(function () { delete box[m]; }, 0); // 開き直すと、もう一度読み込む
+        histFail[m] = true;
+        if (tab === 'calendar') toast('記録を読み込めませんでした: ' + errMsg(e), { error: true });
       })
       .then(function () {
         delete histLoading[m];
@@ -890,7 +926,8 @@ PAGES.index = function () {
       return '<button type="button" class="row" data-act="' + act + '"><span class="emoji" aria-hidden="true">' + icon + '</span>' +
         '<span class="row-text"><b>' + title + '</b><small>' + esc(text) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>';
     };
-    return '<section class="sec"><h2 class="sec-head">🔔 Discordのお知らせ</h2><div class="rows">' +
+    return '<section class="sec"><h2 class="sec-head">🔔 Discordのお知らせ</h2>' +
+      (r.problem ? '<p class="problem" role="alert">⚠️ ' + esc(r.problem) + '</p>' : '') + '<div class="rows">' +
       (r.connected
         ? row('remind', '⏰', 'お知らせの設定', remindText(r)) + row('testremind', '📨', 'ためしに送る', '今の設定で、今すぐ1回送ります')
         : row('remind', '⏰', 'お知らせの設定', 'Discordの通知先がまだ登録されていません')) +
@@ -907,11 +944,25 @@ PAGES.index = function () {
       '<div class="sheet-head"><h2 id="sheetTitle">' + esc(title) + '</h2><button type="button" class="sheet-x" data-act="close" aria-label="閉じる">✕</button></div>' +
       '<form class="sheet-body" novalidate>' + body + '</form><div class="sheet-foot">' + foot + '</div></div>';
     $('#veil').hidden = false;
+    $('.sheet-foot').hidden = !foot;
     document.documentElement.classList.add('locked');
     $('.sheet').focus();
+    pushBack();
   }
 
-  function closeSheet(force) {
+  // スマホの「戻る」で、アプリごと閉じずに入力画面だけが閉じるようにする
+  function pushBack() {
+    try { window.history.pushState({ kajiSheet: true }, ''); } catch (e) { /* 使えない環境では何もしない */ }
+  }
+  var skipBack = 0;
+  window.addEventListener('popstate', function () {
+    if (skipBack) { skipBack--; return; }
+    if (!sheetState) return;
+    closeSheet(false, true);
+    if (sheetState) pushBack(); // 保存中、または「閉じない」を選んだ
+  });
+
+  function closeSheet(force, fromBack) {
     if (!sheetState || (sheetState.saving && !force)) return;
     if (!force && sheetState.dirty && !window.confirm('入力した内容を保存せずに閉じますか？')) return;
     var back = sheetState.back;
@@ -920,6 +971,10 @@ PAGES.index = function () {
     $('#veil').innerHTML = '';
     document.documentElement.classList.remove('locked');
     if (back && document.body.contains(back)) back.focus();
+    if (!fromBack && window.history.state && window.history.state.kajiSheet) {
+      skipBack++;
+      window.history.back();
+    }
   }
 
   function formError(message) {
@@ -964,7 +1019,7 @@ PAGES.index = function () {
         }).join('') + '</div></fieldset>' +
       '<div class="f"><label for="fInterval">どのくらいの間隔でやる？</label><div class="inline"><input class="in" id="fInterval" name="intervalDays" type="number" inputmode="numeric" min="1" max="999" value="' + esc(e.intervalDays) + '">日ごと</div>' +
         '<div class="picks">' + INTERVALS.map(function (x) { return '<button type="button" class="pick" data-act="interval" data-n="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-      (s ? '' : '<div class="f"><label for="fLast">前回やった日（わかれば）</label><input class="in" id="fLast" name="lastDone" type="date" max="' + esc(data.today) + '"></div>') +
+      (s ? '' : '<div class="f"><label for="fLast">前回やった日（わかれば）</label><input class="in" id="fLast" name="lastDone" type="date" max="' + esc(todayKey()) + '"></div>') +
       '<div class="f">' + switchHtml('remind', !s || s.remind !== false, 'お知らせに入れる', 'オフにすると、Discordの「今日の家事」に出ません') + '</div>' +
       '<div class="f"><label for="fArea">場所（なくてもOK）</label><input class="in" id="fArea" name="area" value="' + esc(s ? s.area : '') + '" maxlength="20" list="areaList" autocomplete="off">' +
         '<datalist id="areaList">' + areas().map(function (a) { return '<option value="' + esc(a) + '">'; }).join('') + '</datalist></div>' +
@@ -1082,18 +1137,18 @@ PAGES.index = function () {
     };
     if (!input.name) { formError('家事の名前を入れてください'); return; }
     if (!(input.intervalDays >= 1 && input.intervalDays <= 999 && input.intervalDays % 1 === 0)) { formError('間隔は、1〜999の数字で入れてください'); return; }
+    if (input.lastDone && input.lastDone > todayKey()) { formError('前回やった日に、これから先の日付は入れられません'); return; }
     if (input.lastDone && members.length && !user) { formError('「一覧」で、記録する人を選んでから保存してください'); return; }
     submit(call('apiSaveTask', BOOT.key, input, user), (input.name) + (st.isNew ? ' を追加しました' : ' を保存しました'));
   }
 
   function submit(promise, message) {
     var st = sheetState;
+    withSlowNote(promise, 'Googleの返事を待っています。このままお待ちください');
     formError('');
     setSaving(true);
     promise.then(function (res) {
-      data = res.data;
-      lastFetch = Date.now();
-      hist = {};
+      setData(res.data);
       if (sheetState === st) closeSheet(true);
       renderAll();
       toast(message);
@@ -1117,8 +1172,7 @@ PAGES.index = function () {
   function restoreTask(id, btn) {
     btn.disabled = true;
     call('apiHideTask', BOOT.key, id, false).then(function (res) {
-      data = res.data;
-      hist = {};
+      setData(res.data);
       renderAll();
       toast('戻しました');
       call('apiAfterChange', BOOT.key, { type: 'edit' }).catch(function () {});
@@ -1243,33 +1297,42 @@ PAGES.index = function () {
 
   // ---- 操作 ----
 
-  function needUser() {
-    var el = $('#who');
-    el.classList.add('need', 'shake');
-    setTimeout(function () { el.classList.remove('shake'); }, 450);
-    toast('先に「記録する人」を選んでください');
+  function setUser(name) {
+    user = name;
+    storage.set(USER_KEY, name);
+    renderWho();
+  }
+
+  function askUser(next) {
+    openSheet('だれがやりましたか？',
+      '<div class="who-pick">' + members.map(function (m) {
+        return '<button type="button" class="btn btn-primary" data-act="who" data-user="' + esc(m) + '">' + esc(m) + '</button>';
+      }).join('') + '</div><div class="f"><small>次からは聞きません。画面の上でいつでも変えられます。</small></div>',
+      '', { kind: 'who', next: next });
   }
 
   function markDone(id, dateKey) {
-    if (members.length && !user) { needUser(); return; }
     if (busy[id]) return;
     var s = taskOf(id);
     if (!s) return;
+    if (members.length && !user) {
+      askUser(function () { markDone(id, dateKey); });
+      return;
+    }
     busy[id] = true;
     renderMain();
-    call('apiDone', BOOT.key, id, user, dateKey || '', 'web')
+    withSlowNote(call('apiDone', BOOT.key, id, user, dateKey || '', 'web', newRid()), 'Googleの返事を待っています。このままお待ちください')
       .then(function (res) {
-        data = res.data;
-        lastFetch = Date.now();
-        hist = {};
+        setData(res.data);
         if (res.duplicate) {
           var ago = res.log.minutesAgo > 0 ? res.log.minutesAgo + '分前に' : 'たった今';
           toast(s.name + ' は' + ago + (res.log.by || '') + 'が記録済みです');
           return;
         }
         if (openId === id) openId = null;
-        var when = dateKey && dateKey !== data.today ? '（' + shortDate(dateKey) + 'の分）' : '';
-        toast(s.emoji + ' ' + s.name + ' を記録しました' + when, { undo: function () { undo(res.logId); } });
+        var when = dateKey && dateKey !== todayKey() ? '（' + shortDate(dateKey) + 'の分）' : '';
+        var keep = res.updated === false && taskOf(id) ? '。前回は、新しいほうの ' + shortDate(taskOf(id).lastDone) + ' のままです' : '';
+        toast(s.emoji + ' ' + s.name + ' を記録しました' + when + keep, { undo: function () { undo(res.logId); } });
         call('apiAfterChange', BOOT.key, { type: 'done', logId: res.logId }).catch(function () {});
       })
       .catch(function (e) { toast('記録できませんでした: ' + errMsg(e), { error: true }); })
@@ -1277,10 +1340,10 @@ PAGES.index = function () {
   }
 
   function undo(logId) {
-    call('apiUndo', BOOT.key, logId)
+    toast('取り消しています…');
+    withSlowNote(call('apiUndo', BOOT.key, logId), 'Googleの返事を待っています。このままお待ちください')
       .then(function (res) {
-        data = res.data;
-        hist = {};
+        setData(res.data);
         renderAll();
         if (!res.ok) { toast(res.message || '取り消せませんでした'); return; }
         toast('取り消しました');
@@ -1290,18 +1353,18 @@ PAGES.index = function () {
   }
 
   function refresh(quiet) {
-    var btn = $('#refreshBtn');
-    btn.classList.add('loading');
-    return call('apiDashboard', BOOT.key)
+    refreshing = true;
+    $('#refreshBtn').classList.add('loading');
+    var p = call('apiDashboard', BOOT.key);
+    if (!quiet) withSlowNote(p, 'Googleの返事を待っています。このままお待ちください');
+    return p
       .then(function (d) {
-        data = d;
-        lastFetch = Date.now();
-        hist = {};
-        renderAll();
+        setData(d);
+        stale = false;
         if (!quiet) toast('最新の状態にしました');
       })
       .catch(function (e) { if (!quiet) toast('更新できませんでした: ' + errMsg(e), { error: true }); })
-      .then(function () { btn.classList.remove('loading'); });
+      .then(function () { refreshing = false; renderAll(); });
   }
 
   function toast(msg, opt) {
@@ -1371,15 +1434,14 @@ PAGES.index = function () {
   $('#who').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-user]');
     if (!b) return;
-    user = b.getAttribute('data-user');
-    storage.set(USER_KEY, user);
-    renderWho();
+    setUser(b.getAttribute('data-user'));
   });
 
   $('#tabs').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-tab]');
     if (!b) return;
     tab = b.getAttribute('data-tab');
+    histFail = {}; // 開き直したら、もう一度読み込む
     if (tab === 'calendar') { calTask = null; calMonth = data.today.slice(0, 7); calDay = data.today; }
     renderAll();
     window.scrollTo(0, 0);
@@ -1393,7 +1455,7 @@ PAGES.index = function () {
     switch (btn.getAttribute('data-act')) {
       case 'toggle': openId = openId === id ? null : id; renderMain(); break;
       case 'done': markDone(id, ''); break;
-      case 'yesterday': markDone(id, addDays(data.today, -1)); break;
+      case 'yesterday': markDone(id, addDays(todayKey(), -1)); break;
       case 'date': {
         var v = $('.date-input', card).value;
         if (!v) { toast('やった日を選んでください'); return; }
@@ -1422,6 +1484,7 @@ PAGES.index = function () {
         break;
       }
       case 'calall': calTask = null; renderMain(); break;
+      case 'reload': histFail = {}; renderMain(); break;
       case 'month':
         calMonth = addMonths(calMonth, +btn.getAttribute('data-n'));
         calDay = calMonth === data.today.slice(0, 7) ? data.today : calMonth + '-01';
@@ -1458,6 +1521,13 @@ PAGES.index = function () {
     if (!btn || !sheetState) return;
     var act = btn.getAttribute('data-act');
     if (act === 'close') { closeSheet(false); return; }
+    if (act === 'who') {
+      var next = sheetState.next;
+      setUser(btn.getAttribute('data-user'));
+      closeSheet(true);
+      next();
+      return;
+    }
     if (sheetState.saving) return;
     if (act === 'save') { ({ task: saveTask, cats: saveCategories, remind: saveRemind })[sheetState.kind](); return; }
     if (act === 'hide') { hideTask(); return; }
@@ -1490,10 +1560,24 @@ PAGES.index = function () {
     if (ev.key === 'Enter' && sheetState && ev.target.tagName === 'INPUT' && !ev.isComposing) ev.preventDefault();
   });
 
+  $('#refreshBtn').addEventListener('click', function () { if (!refreshing) refresh(false); });
+
   // ホーム画面から開き直したときなどに最新にする（入力中はそのままにする）
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && Date.now() - lastFetch > 60000 && !sheetState) refresh(true);
   });
+
+  window.KAJI_UPDATE = function (boot, err) {
+    if (err) {
+      stale = 'error';
+    } else {
+      members = BOOT.members = boot.members || [];
+      stale = false;
+      setData(boot.data);
+      user = user && members.indexOf(user) >= 0 ? user : initialUser();
+    }
+    renderAll();
+  };
 
   user = initialUser();
   if (isTags) $('#tabs').hidden = true;
@@ -1546,9 +1630,25 @@ PAGES.record = function () {
     );
   }
 
-  function showSaving() {
-    show('<div class="rec-status"><span class="spin"></span><p>記録しています…</p></div>');
+  var slowTimer = null;
+  function showSaving(text) {
+    show('<div class="rec-status"><span class="spin"></span><p id="savingText">' + (text || '記録しています…') + '</p></div>');
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(function () {
+      var p = document.getElementById('savingText');
+      if (p) p.textContent = 'Googleの返事を待っています。このままお待ちください…';
+    }, 6000);
   }
+
+  // 記録が済んだら、このページの住所を一覧のものに変える。
+  // スマホが後でページを読み直しても、もう一度「やった」にならないようにするため
+  function leaveRecordUrl() {
+    try {
+      if (BOOT.linkPrefix) window.history.replaceState(null, '', BOOT.baseUrl + BOOT.linkPrefix + 'k=' + encodeURIComponent(BOOT.key) + '&r=1');
+      else if (google.script.history) google.script.history.replace(null, { k: BOOT.key }, '');
+    } catch (e) { /* 変えられなくても、30分以内の二重記録は防がれる */ }
+  }
+  function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
 
   function showDone(res, user) {
     var s = res.data.statuses.filter(function (x) { return x.id === task.id; })[0] || task;
@@ -1577,9 +1677,9 @@ PAGES.record = function () {
     );
   }
 
-  function showError(message, retry) {
+  function showError(message, retry, title) {
     show(
-      '<p class="rec-msg err">記録できませんでした</p>' +
+      '<p class="rec-msg err">' + esc(title || '記録できませんでした') + '</p>' +
       '<p class="rec-sub">' + esc(message) + '</p>' +
       '<div class="rec-actions">' +
         (retry ? '<button type="button" class="btn btn-primary" id="retryBtn">もう一度</button>' : '') +
@@ -1590,10 +1690,12 @@ PAGES.record = function () {
     if (b) b.onclick = retry;
   }
 
-  function record(user) {
+  function record(user, rid) {
+    rid = rid || newRid(); // 「もう一度」を押したときも同じ番号なので、2件にはならない
     showSaving();
-    call('apiDone', BOOT.key, task.id, user, '', BOOT.source || 'nfc')
+    call('apiDone', BOOT.key, task.id, user, '', BOOT.source || 'nfc', rid)
       .then(function (res) {
+        leaveRecordUrl();
         if (res.duplicate) { showDuplicate(res); return; }
         current = { logId: res.logId, user: user };
         showDone(res, user);
@@ -1601,14 +1703,14 @@ PAGES.record = function () {
         call('apiAfterChange', BOOT.key, { type: 'done', logId: res.logId }).catch(function () {});
       })
       .catch(function (e) {
-        showError(errMsg(e), function () { record(user); });
+        showError(errMsg(e), function () { record(user, rid); });
       });
   }
 
   function undo() {
     if (!current) return;
     var who = current.user;
-    showSaving();
+    showSaving('取り消しています…');
     call('apiUndo', BOOT.key, current.logId)
       .then(function (res) {
         current = null;
@@ -1616,7 +1718,7 @@ PAGES.record = function () {
         if (members.length) showPicker('取り消しました。やった人を選び直すと記録します。');
         else show('<p class="rec-msg">取り消しました</p><div class="rec-actions">' + dashboardLink('btn-primary') + '</div>');
       })
-      .catch(function (e) { showError(errMsg(e)); });
+      .catch(function (e) { showError(errMsg(e), undo, '取り消せませんでした'); });
   }
 
   body.addEventListener('click', function (ev) {
@@ -1688,19 +1790,92 @@ PAGES.record = function () {
   if (!conf && !params.a && !params.k) conf = loadConf();
 
   // Googleのログイン情報は送らない（credentials: 'omit'）。複数アカウントでも開けるようにするため
-  function rpc(name, args) {
-    return fetch(API_BASE + conf.a + '/exec', {
-      method: 'POST',
-      credentials: 'omit',
-      body: JSON.stringify({ rpc: name, args: args })
-    })
-      .then(function (r) { return r.json(); })
-      .catch(function () { throw new Error('通信できませんでした。電波のよいところで、もう一度お試しください'); })
-      .then(function (j) {
-        if (!j.ok) throw new Error(j.error);
-        return j.result;
-      });
+  function send(name, args) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { lost('返事がありませんでした'); }, TIMEOUT_MS);
+      function lost(message) {
+        clearTimeout(timer);
+        var e = new Error(message + '。電波のよいところで、もう一度お試しください');
+        e.lost = true;
+        reject(e);
+      }
+      fetch(API_BASE + conf.a + '/exec', {
+        method: 'POST',
+        credentials: 'omit',
+        body: JSON.stringify({ rpc: name, args: args })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          clearTimeout(timer);
+          if (j.ok) resolve(j.result);
+          else reject(new Error(j.error));
+        }, function () { lost('通信できませんでした'); });
+    });
   }
+
+  // Googleの返事は、ときどき数十秒かかる。待ちきれないときは同じ内容をもう一度送り、先に届いた返事を使う。
+  // ここに書いた操作は、2回届いても結果が変わらないものだけ（記録は、画面が付けた番号で1件になる）
+  var SAFE = /^(apiBoot|apiDashboard|apiHistory|apiDone|apiUndo|apiSaveTask|apiHideTask|apiSaveCategories|apiSaveRemind)$/;
+  var AGAIN_MS = [8000, 20000];
+  var TIMEOUT_MS = 60000;
+
+  function rpc(name, args) {
+    if (!SAFE.test(name)) return send(name, args);
+    return new Promise(function (resolve, reject) {
+      var open = 0;
+      var done = false;
+      var resent = false;
+      var timers = [];
+      function finish(fn, value) {
+        if (done) return;
+        done = true;
+        timers.forEach(clearTimeout);
+        fn(value);
+      }
+      function attempt() {
+        if (done) return;
+        open++;
+        send(name, args).then(function (result) { finish(resolve, result); }, function (e) {
+          open--;
+          if (done || open) return; // ほかに待っている返事がある
+          // 電波が一瞬切れただけのときのために、1回だけすぐ送り直す
+          if (e.lost && !resent && navigator.onLine !== false) {
+            resent = true;
+            timers.push(setTimeout(attempt, 1500));
+            return;
+          }
+          finish(reject, e);
+        });
+      }
+      attempt();
+      AGAIN_MS.forEach(function (ms) { timers.push(setTimeout(attempt, ms)); });
+    });
+  }
+
+  // ---- 前回の一覧の控え（この端末の中だけ） ----
+
+  var BOOT_KEY = 'kaji.boot';
+  var BOOT_VERSION = 1; // 一覧の形を変えたら増やす
+
+  function saveBoot(boot) {
+    try {
+      window.localStorage.setItem(BOOT_KEY, JSON.stringify({ v: BOOT_VERSION, a: conf.a, k: conf.k, boot: boot }));
+    } catch (e) { /* 控えが無くても動く */ }
+  }
+  function loadBoot() {
+    try {
+      var s = JSON.parse(window.localStorage.getItem(BOOT_KEY));
+      return s && s.v === BOOT_VERSION && s.a === conf.a && s.k === conf.k && s.boot && s.boot.data ? s.boot : null;
+    } catch (e) { return null; }
+  }
+  function dropBoot() {
+    try { window.localStorage.removeItem(BOOT_KEY); } catch (e) { /* 何もしない */ }
+  }
+  // 画面が新しい一覧を受け取るたびに呼ぶ
+  window.KAJI_SAVE = function (data) {
+    if (!window.BOOT || !window.BOOT.data) return;
+    saveBoot(Object.assign({}, window.BOOT, { data: data, cached: false }));
+  };
 
   function runner(ok, ng) {
     return new Proxy({}, {
@@ -1735,21 +1910,54 @@ PAGES.record = function () {
     });
   }
 
+  function show(boot) {
+    boot.baseUrl = window.location.origin + window.location.pathname;
+    boot.linkPrefix = '#a=' + conf.a + '&';
+    window.BOOT = boot;
+    window.KAJI_UPDATE = null;
+    var page = params.t ? 'record' : 'index';
+    document.getElementById('css-' + page).media = 'all';
+    root.innerHTML = '';
+    root.appendChild(document.getElementById('page-' + page).content.cloneNode(true));
+    PAGES[page]();
+  }
+
   function start() {
-    root.innerHTML = '<main class="gate"><span class="spin"></span><p>読み込んでいます…</p></main>';
+    var isList = !params.t && !params.view;
+    var cached = isList ? loadBoot() : null;
+    var shown = false;
+    if (cached) {
+      // 前回の一覧を先に出して、すぐ押せるようにする。新しい内容は届きしだい入れ替える
+      try {
+        cached.cached = true;
+        cached.user = params.u || '';
+        show(cached);
+        shown = true;
+      } catch (e) {
+        dropBoot();
+      }
+    }
+    var slow = null;
+    if (!shown) {
+      root.innerHTML = '<main class="gate"><span class="spin"></span><p>読み込んでいます…</p></main>';
+      slow = setTimeout(function () {
+        var p = root.querySelector('.gate p');
+        if (p) p.textContent = 'Googleの返事を待っています。もう少しお待ちください…';
+      }, 6000);
+    }
     rpc('apiBoot', [conf.k, { t: params.t, u: params.u, s: params.s, view: params.view }])
       .then(function (boot) {
+        clearTimeout(slow);
         saveConf(conf); // 開けたときだけ覚える
-        boot.baseUrl = window.location.origin + window.location.pathname;
-        boot.linkPrefix = '#a=' + conf.a + '&';
-        window.BOOT = boot;
-        var page = params.t ? 'record' : 'index';
-        document.getElementById('css-' + page).media = 'all';
-        root.innerHTML = '';
-        root.appendChild(document.getElementById('page-' + page).content.cloneNode(true));
-        PAGES[page]();
+        if (isList) saveBoot(boot);
+        if (shown && window.KAJI_UPDATE) window.KAJI_UPDATE(boot, null);
+        else show(boot);
       })
       .catch(function (e) {
+        clearTimeout(slow);
+        // 鍵が変わったなど、開いてはいけないときは前回の一覧も消す
+        if (shown && !/鍵/.test(e.message) && window.KAJI_UPDATE) { window.KAJI_UPDATE(null, e); return; }
+        if (/鍵/.test(e.message)) dropBoot();
         gate('開けませんでした', e.message, 'もう一度', start);
       });
   }
