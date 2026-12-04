@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BroGdjvDm7Pthw+W50VRh8B9iR0V5w0RMlbI7cidjYE=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6x3hrysFIf9ADPmieBDdVRSyv1JWEMCY+E3TtyD1BMw=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -311,6 +311,7 @@
   .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .row-text b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row-text small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-text small.last { white-space: normal; }
   .row-go { color: var(--muted); flex: none; }
   .btn-sm { min-height: 44px; padding: 0 12px; font-size: 13px; }
   .edit-top { display: flex; gap: 8px; margin-bottom: 4px; }
@@ -922,14 +923,15 @@ PAGES.index = function () {
   function remindHtml() {
     var r = data.remind;
     if (!r) return '';
-    var row = function (act, icon, title, text) {
+    var row = function (act, icon, title, text, last) {
       return '<button type="button" class="row" data-act="' + act + '"><span class="emoji" aria-hidden="true">' + icon + '</span>' +
-        '<span class="row-text"><b>' + title + '</b><small>' + esc(text) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>';
+        '<span class="row-text"><b>' + title + '</b><small>' + esc(text) + '</small>' +
+        (last ? '<small class="last">前回: ' + esc(last) + '</small>' : '') + '</span><span class="row-go" aria-hidden="true">›</span></button>';
     };
     return '<section class="sec"><h2 class="sec-head">🔔 Discordのお知らせ</h2>' +
       (r.problem ? '<p class="problem" role="alert">⚠️ ' + esc(r.problem) + '</p>' : '') + '<div class="rows">' +
       (r.connected
-        ? row('remind', '⏰', 'お知らせの設定', remindText(r)) + row('testremind', '📨', 'ためしに送る', '今の設定で、今すぐ1回送ります')
+        ? row('remind', '⏰', 'お知らせの設定', remindText(r), r.last) + row('testremind', '📨', 'ためしに送る', '今の設定で、今すぐ1回送ります')
         : row('remind', '⏰', 'お知らせの設定', 'Discordの通知先がまだ登録されていません')) +
       '</div></section>';
   }
