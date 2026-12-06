@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LduPYndpcc9sU8F3O4xHmShgauQHzUFadOYdrIylYtM=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+xipORAQcvHeT8dg8pXJc/gOtlLBrkVcpEdEmeCgCMA=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -243,6 +243,25 @@
     min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
     padding: 0 10px; flex: 1 1 140px; min-width: 0; font-size: 16px;
   }
+  /* 別の日にやったとき: 「昨日やった」と、日付の欄＋「この日で記録」を1つの枠に */
+  .past { margin-top: 12px; padding: 10px 10px 10px 12px; border-radius: 14px; background: var(--surface-2); }
+  .past-top { display: flex; align-items: center; gap: 8px; }
+  .past-cap { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .past-top .btn { flex: none; background: var(--surface); padding: 0 16px; font-size: 14px; }
+  .pick-day { display: flex; margin-top: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .pick-day .date-input { flex: 1 1 auto; border: 0; border-radius: 0; background: transparent; }
+  .pick-day .pick-go { flex: none; border-radius: 0; border-left: 1.5px solid var(--line); padding: 0 14px; font-size: 14px; white-space: nowrap; }
+  .pick-day.ready { border-color: var(--accent); }
+  .pick-day.ready .pick-go { background: var(--accent); color: var(--accent-ink); border-left-color: var(--accent); }
+  .chev { font-size: 11px; color: var(--muted); }
+  .hist { list-style: none; margin: 10px 0 0; padding: 2px 12px; border-radius: 12px; border: 1px solid var(--line); }
+  .hist li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
+  .hist li:last-child { border-bottom: 0; }
+  .hist-when { flex: none; min-width: 6.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hist-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-gap { flex: none; color: var(--muted); font-size: 12.5px; }
+  .hist-none { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
+  .hist-more { display: block; margin: 6px 0 0 auto; padding: 8px 2px; min-height: 40px; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 700; }
 
   .log { list-style: none; margin: 0; padding: 4px 14px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
   .log li { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
@@ -636,8 +655,10 @@ PAGES.index = function () {
 
   var isTags = BOOT.view === 'tags';
   var data = BOOT.data;
-  var members = BOOT.members || [];
+  var members = data.members || BOOT.members || [];
+  var aliases = data.memberAliases || {}; // 名前を変える前の名前 → 今の名前
   var user = ''; // 下の初期化で決める
+  var histOpen = {}; // 「これまでの記録」を開いている家事
   var tab = 'list';
   var filterCat = null; // null はすべて。カテゴリの名前
   var openId = null;
@@ -688,7 +709,24 @@ PAGES.index = function () {
     histFail = {};
     if (!d || (d.at && data && data.at && d.at < data.at)) return;
     data = d;
+    useMembers(d);
     if (window.KAJI_SAVE) window.KAJI_SAVE(d);
+  }
+  // 名前は2人に共通。どちらかが変えたら、もう1人の端末も、一覧を読み直したときに新しい名前になる
+  function useMembers(d) {
+    if (!Array.isArray(d.members)) return; // 前の作りのGoogle側から届いたときは、そのまま
+    members = BOOT.members = d.members;
+    aliases = d.memberAliases || {};
+    var now = resolveName(user);
+    if (now !== user) {
+      user = members.indexOf(now) >= 0 ? now : '';
+      if (user) storage.set(USER_KEY, user);
+    }
+  }
+  function resolveName(name) {
+    if (!name || members.indexOf(name) >= 0) return name || '';
+    var to = Object.prototype.hasOwnProperty.call(aliases, name) ? aliases[name] : '';
+    return to && members.indexOf(to) >= 0 ? to : name;
   }
   function newRid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
   // この端末の時計での、日本の今日（日付をまたいで開いたままでも正しい日になる）
@@ -723,13 +761,19 @@ PAGES.index = function () {
   function catCls(color) { return 'cat c-' + (COLORS[color] || 'gray'); }
   function inFilter(catName) { return filterCat === null || catOf(catName).name === filterCat; }
 
+  // URLの名前（ホーム画面に追加したURL）や、この端末が覚えた名前が、名前を変える前のものでも読みかえる
   function initialUser() {
-    if (BOOT.user && members.indexOf(BOOT.user) >= 0) {
-      storage.set(USER_KEY, BOOT.user);
-      return BOOT.user;
+    var fromUrl = resolveName(BOOT.user);
+    if (fromUrl && members.indexOf(fromUrl) >= 0) {
+      storage.set(USER_KEY, fromUrl);
+      return fromUrl;
     }
     var saved = storage.get(USER_KEY);
-    if (saved && members.indexOf(saved) >= 0) return saved;
+    var now = resolveName(saved);
+    if (now && members.indexOf(now) >= 0) {
+      if (now !== saved) storage.set(USER_KEY, now);
+      return now;
+    }
     return members.length === 1 ? members[0] : '';
   }
 
@@ -780,7 +824,7 @@ PAGES.index = function () {
     var now = $('.filters', main);
     if (now) now.scrollLeft = left;
     var input = keep && $('.date-input', main);
-    if (input && input.closest('[data-id]').getAttribute('data-id') === keep.id) input.value = keep.value;
+    if (input && input.closest('[data-id]').getAttribute('data-id') === keep.id) { input.value = keep.value; pickLabel(input); }
     if (!isTags && tab === 'calendar') loadMonth();
     if (isPenguin()) pAfterRender();
   }
@@ -872,15 +916,43 @@ PAGES.index = function () {
     if (s.remind === false) rows.push('<div class="kv"><span>お知らせ</span><span>🔕 入れない</span></div>');
     if (s.note) rows.push('<p class="note">' + esc(s.note) + '</p>');
     if (s.error) rows.push('<p class="note err">' + esc(s.error) + '</p>');
+    var open = !!histOpen[s.id];
     return '<div class="detail">' + rows.join('') +
+      // 別の日の分: 日付の欄と「この日で記録」を1つの枠にまとめ、どの日付で記録するかがわかるようにする
+      '<div class="past" role="group" aria-labelledby="past-' + esc(s.id) + '">' +
+        '<div class="past-top"><span class="past-cap" id="past-' + esc(s.id) + '">別の日にやったとき</span>' +
+          '<button type="button" class="btn btn-ghost" data-act="yesterday">昨日やった</button></div>' +
+        '<div class="pick-day">' +
+          '<input type="date" class="date-input" aria-label="やった日" max="' + esc(todayKey()) + '">' +
+          '<button type="button" class="btn btn-ghost pick-go" data-act="date">この日で記録</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="detail-actions">' +
-        '<button type="button" class="btn btn-ghost" data-act="yesterday">昨日やった</button>' +
-        '<input type="date" class="date-input" aria-label="やった日" max="' + esc(todayKey()) + '">' +
-        '<button type="button" class="btn btn-ghost" data-act="date">この日で記録</button>' +
-      '</div><div class="detail-actions">' +
-        '<button type="button" class="btn btn-ghost" data-act="taskcal">これまでの記録</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="hist" aria-expanded="' + open + '">これまでの記録<span class="chev" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></button>' +
         '<button type="button" class="btn btn-ghost" data-act="edit">編集</button>' +
-      '</div></div>';
+      '</div>' + (open ? histHtml(s) : '') + '</div>';
+  }
+
+  // これまでの記録（新しい順に5回分）。前の回から何日あいたかも出す
+  function histHtml(s) {
+    var list = s.history || [];
+    if (!list.length) return '<p class="hist-none">まだ記録がありません</p>';
+    return '<ol class="hist">' + list.map(function (h) {
+      var gap = h.gap > 0 ? h.gap + '日ぶり' : h.gap === 0 ? '同じ日' : '';
+      return '<li><span class="hist-when">' + esc(dateW(h.date)) + '</span><span class="hist-who">' + esc(h.by || '名前なし') + '</span>' +
+        '<span class="hist-gap">' + gap + '</span></li>';
+    }).join('') + '</ol>' +
+      (s.historyMore ? '<button type="button" class="hist-more" data-act="taskcal">もっと前の記録は、カレンダーで見る ›</button>' : '');
+  }
+
+  // 日付を選んだら、ボタンに「その日で記録」と出す
+  function pickLabel(input) {
+    var box = input && input.closest('.pick-day');
+    if (!box) return;
+    var v = input.value;
+    var ok = /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= todayKey();
+    box.classList.toggle('ready', ok);
+    $('.pick-go', box).textContent = ok ? dateW(v) + ' で記録' : 'この日で記録';
   }
 
   function recentHtml() {
@@ -1016,7 +1088,7 @@ PAGES.index = function () {
 
   function editHtml() {
     var tasks = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
-    var html = remindHtml() + themeHtml() + '<section class="sec"><h2 class="sec-head"><span>🧹 家事</span></h2><div class="edit-top">' +
+    var html = remindHtml() + membersHtml() + themeHtml() + '<section class="sec"><h2 class="sec-head"><span>🧹 家事</span></h2><div class="edit-top">' +
       '<button type="button" class="btn btn-primary" data-act="add">＋ 家事を追加</button>' +
       '<button type="button" class="btn btn-ghost" data-act="cats">カテゴリと色</button></div></section>';
     html += usedCategories().map(function (c) {
@@ -1037,6 +1109,42 @@ PAGES.index = function () {
         }).join('') + '</div>');
     }
     return html + '<footer class="foot">' + (BOOT.baseUrl ? '<a href="' + esc(pageUrl({ k: BOOT.key, view: 'tags' })) + '">📡 NFCタグ・QRコード用のURL</a>' : '') + '</footer>';
+  }
+
+  function membersHtml() {
+    if (!members.length) return '';
+    return '<section class="sec"><h2 class="sec-head"><span>👥 記録する人</span></h2><div class="rows">' +
+      '<button type="button" class="row" data-act="members"><span class="emoji" aria-hidden="true">✏️</span>' +
+      '<span class="row-text"><b>名前を変える</b><small>' + esc(members.join('・')) + '</small></span><span class="row-go" aria-hidden="true">›</span></button>' +
+      '</div></section>';
+  }
+
+  function openMembers() {
+    var kinds = { b: '青いゴーグルのペンギン', g: 'ピンクのゴーグルのペンギン' };
+    openSheet('記録する人の名前',
+      '<p class="form-err" role="alert"></p>' +
+      members.map(function (m, i) {
+        return '<div class="f"><label for="fMember' + i + '">' + (i + 1) + '人目' + (isPenguin() ? '（' + kinds[pKind(m)] + '）' : '') + '</label>' +
+          '<input class="in" id="fMember' + i + '" name="member" value="' + esc(m) + '" maxlength="12" autocomplete="off"></div>';
+      }).join('') +
+      '<div class="f"><small>2人に共通です。もう1人の画面も、開き直したときや ↻ で更新したときに新しい名前になります。</small>' +
+        '<small>これまでの記録の名前も、新しい名前に変わります。ホーム画面に追加したURLは、そのまま使えます。</small></div>',
+      '<button type="button" class="btn btn-primary" data-act="save">保存</button>',
+      { kind: 'members', base: members.slice() });
+  }
+
+  function saveMembers() {
+    var names = $all('.sheet [name="member"]').map(function (el) { return el.value.trim(); });
+    if (names.some(function (n) { return !n; })) { formError('名前を入れてください'); return; }
+    if (names.some(function (n) { return /[,、，]/.test(n); })) { formError('名前に「,」や「、」は使えません'); return; }
+    if (names.some(function (n, i) { return names.indexOf(n) !== i; })) { formError('同じ名前が2人います。別の名前にしてください'); return; }
+    var base = sheetState.base;
+    if (names.some(function (n, i) { return n !== base[i] && base.indexOf(n) >= 0; })) {
+      formError('名前の入れかえはできません。もう1人の今の名前とは別の名前にしてください');
+      return;
+    }
+    if (names.join('\n') === base.join('\n')) { closeSheet(true); return; }
+    submit(call('apiSaveMembers', BOOT.key, names, base), '名前を保存しました');
   }
 
   function remindText(r) {
@@ -1856,11 +1964,19 @@ PAGES.index = function () {
       case 'done': markDone(id, ''); break;
       case 'yesterday': markDone(id, addDays(todayKey(), -1)); break;
       case 'date': {
-        var v = $('.date-input', card).value;
-        if (!v) { toast('やった日を選んでください'); return; }
+        var input = $('.date-input', card);
+        var v = input.value;
+        if (!v) {
+          try { input.showPicker(); } catch (e) { input.focus(); }
+          toast('先に、やった日を選んでください');
+          return;
+        }
+        if (v > todayKey()) { toast('これから先の日付は記録できません'); return; }
         markDone(id, v);
         break;
       }
+      case 'hist': histOpen[id] = !histOpen[id]; renderMain(); break;
+      case 'members': openMembers(); break;
       case 'filter': {
         var c = btn.getAttribute('data-cat');
         filterCat = c === null || filterCat === c ? null : c;
@@ -1916,6 +2032,10 @@ PAGES.index = function () {
 
   $('#main').addEventListener('change', function (ev) {
     if (ev.target.id === 'qrToggle') showQr(ev.target.checked);
+    if (ev.target.classList.contains('date-input')) pickLabel(ev.target);
+  });
+  $('#main').addEventListener('input', function (ev) {
+    if (ev.target.classList.contains('date-input')) pickLabel(ev.target);
   });
 
   $('#veil').addEventListener('click', function (ev) {
@@ -1932,7 +2052,7 @@ PAGES.index = function () {
       return;
     }
     if (sheetState.saving) return;
-    if (act === 'save') { ({ task: saveTask, cats: saveCategories, remind: saveRemind })[sheetState.kind](); return; }
+    if (act === 'save') { ({ task: saveTask, cats: saveCategories, remind: saveRemind, members: saveMembers })[sheetState.kind](); return; }
     if (act === 'hide') { hideTask(); return; }
     sheetState.dirty = true;
     if (act === 'emoji') $('.sheet [name="emoji"]').value = btn.textContent;
@@ -1977,6 +2097,7 @@ PAGES.index = function () {
       members = BOOT.members = boot.members || [];
       stale = false;
       setData(boot.data);
+      user = resolveName(user);
       user = user && members.indexOf(user) >= 0 ? user : initialUser();
     }
     renderAll();
@@ -2150,12 +2271,19 @@ PAGES.record = function () {
 
   if (!members.length) { record(''); return; }
   var initial = '';
+  // 名前を変える前の名前を覚えている端末でも、今の名前で記録する
+  var aliases = BOOT.aliases || {};
+  var resolve = function (name) {
+    if (!name || members.indexOf(name) >= 0) return name || '';
+    var to = Object.prototype.hasOwnProperty.call(aliases, name) ? aliases[name] : '';
+    return to && members.indexOf(to) >= 0 ? to : name;
+  };
   if (BOOT.user && members.indexOf(BOOT.user) >= 0) {
     initial = BOOT.user;
     storage.set(USER_KEY, initial);
   } else {
-    var saved = storage.get(USER_KEY);
-    if (saved && members.indexOf(saved) >= 0) initial = saved;
+    var saved = resolve(storage.get(USER_KEY));
+    if (saved && members.indexOf(saved) >= 0) { initial = saved; storage.set(USER_KEY, saved); }
     else if (members.length === 1) initial = members[0];
   }
   if (initial) record(initial);
