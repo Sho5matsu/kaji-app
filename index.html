@@ -2,8 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0Up8oSHzOU75v7W8K54gAEISQEJFA67sOYog5/o63qc=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g2GHSq+YhuksIm6Ut2nE2heQWJUAFtCyJ4LuOxzPQwY=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="kaji-build" content="ff2dc0a0c9b20c3a">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1550,7 +1551,7 @@ PAGES.index = function () {
     var items = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
     return '<section class="sec"><h2 class="sec-head"><span>📡 NFCタグ・QRコードで記録</span></h2>' +
       '<div class="guide"><ol>' +
-        '<li>NFCタグ（NTAG213 / 215 のシール）を用意します。洗濯機など金属の上に貼るものは「金属対応」タイプにします。</li>' +
+        '<li>NFCタグ（NTAG215 か 216 のシール）を用意します。NTAG213 はこのURLが入りきらないことがあります。洗濯機など金属の上に貼るものは「金属対応」タイプにします。</li>' +
         '<li>スマホに書き込みアプリ（例: NFC Tools）を入れ、「書く → レコードを追加 → URL」で下のURLを貼り付けて書き込みます。</li>' +
         '<li>タグを家事の場所に貼れば完了。スマホをかざすと記録ページが開いて自動で記録されます（iPhoneは出てきた通知をタップ）。</li>' +
       '</ol><p>最初の1回だけ「誰が記録するか」を聞かれ、その端末では次から自動になります。</p></div>' +
@@ -2380,7 +2381,20 @@ PAGES.record = function () {
   var AGAIN_MS = [8000, 20000];
   var TIMEOUT_MS = 60000;
 
+  // 記録・保存などの返事を待っている数（このあいだは画面を読み直さない）
+  var writing = 0;
+  var READ = /^(apiBoot|apiDashboard|apiHistory|apiPenguinImages)$/;
+
   function rpc(name, args) {
+    if (READ.test(name)) return rpcInner(name, args);
+    writing++;
+    var settle = function () { writing--; };
+    var p = rpcInner(name, args);
+    p.then(settle, settle);
+    return p;
+  }
+
+  function rpcInner(name, args) {
     if (!SAFE.test(name)) return send(name, args);
     return new Promise(function (resolve, reject) {
       var open = 0;
@@ -2523,10 +2537,59 @@ PAGES.record = function () {
       });
   }
 
+  // ---- 画面そのものの更新 ----
+  // GitHub Pages は画面を10分ほど取っておくので、新しい画面を出したあとも、前の画面が開くことがある。
+  // 開いたとき・ホーム画面から戻ったとき・↻ を押したときに、置き場の画面と版の印を見くらべ、
+  // 新しくなっていたら読み直す。入力中・保存の返事待ち・「取り消す」が出ているあいだは、次の機会に回す。
+  // NFCタグで開く記録ページは、開くと記録するので読み直さない
+  var BUILD = (document.querySelector('meta[name="kaji-build"]') || {}).content || '';
+  var RELOAD_KEY = 'kaji.reload';
+  var RELOAD_AGAIN_MS = 10 * 60000; // 同じ版のために読み直すのは、この間に1回まで（取っておいた画面がまだ消えないときに、くり返さない）
+  var checking = false;
+  var lastCheck = 0;
+
+  function busy() {
+    var el = document.activeElement;
+    if (writing > 0) return true;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+    if (document.querySelector('#veil .sheet, #toast:not([hidden]) .toast-btn')) return true;
+    return Array.prototype.some.call(document.querySelectorAll('.date-input'), function (i) { return !!i.value; });
+  }
+  function reloadedFor(build) {
+    try {
+      var r = JSON.parse(window.localStorage.getItem(RELOAD_KEY));
+      return !!r && r.b === build && Date.now() - r.t < RELOAD_AGAIN_MS;
+    } catch (e) { return false; }
+  }
+  function checkBuild(now) {
+    if (!BUILD || params.t || checking || !conf) return;
+    if (!now && Date.now() - lastCheck < 30000) return;
+    checking = true;
+    lastCheck = Date.now();
+    // cache: 'reload' で置き場から取り直す（端末が取っておいた画面も新しくなる）
+    fetch(window.location.href.split('#')[0], { cache: 'reload', credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (html) {
+        checking = false;
+        var m = /<meta name="kaji-build" content="([0-9a-f]+)">/.exec(html);
+        if (!m || m[1] === BUILD || reloadedFor(m[1]) || busy()) return;
+        try { window.localStorage.setItem(RELOAD_KEY, JSON.stringify({ b: m[1], t: Date.now() })); } catch (e) { return; }
+        window.location.reload();
+      }, function () { checking = false; });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') checkBuild(false);
+  });
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest && ev.target.closest('#refreshBtn')) checkBuild(true);
+  });
+
   window.addEventListener('hashchange', function () { window.location.reload(); });
 
-  if (conf) start();
-  else askUrl('このページは、鍵の入った自分用のURLからだけ使えます。');
+  if (conf) {
+    start();
+    checkBuild(true);
+  } else askUrl('このページは、鍵の入った自分用のURLからだけ使えます。');
 })();
 </script>
 </body>
