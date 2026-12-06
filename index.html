@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+xipORAQcvHeT8dg8pXJc/gOtlLBrkVcpEdEmeCgCMA=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0Up8oSHzOU75v7W8K54gAEISQEJFA67sOYog5/o63qc=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -46,10 +46,10 @@
     :root {
       --bg: #141312;
       --surface: #1f1e1b;
-      --surface-2: #2a2925;
+      --surface-2: #302e2a;
       --text: #f1efe9;
-      --muted: #a4a097;
-      --line: #34322e;
+      --muted: #b0aca2;
+      --line: #3b3833;
       --accent: #52b98a;
       --accent-ink: #0e1c15;
       --accent-soft: #17301f;
@@ -238,23 +238,41 @@
   .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
   .note.err { color: var(--red); }
   .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  .detail-actions .btn { flex: 1 1 auto; padding: 0 12px; font-size: 14px; }
+  /* 記録以外のボタンは、背景と分かれて見えるように枠を付ける（暗い画面でも） */
+  .detail-actions .btn { flex: 1 1 auto; padding: 0 12px; font-size: 14px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--edge); }
+  .detail-actions .btn[aria-expanded="true"] { background: var(--surface-2); }
+  .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .chev { width: 12px; height: 12px; stroke-width: 1.8; color: var(--muted); transition: transform .15s; }
+  [aria-expanded="true"] > .chev { transform: rotate(180deg); }
   .date-input {
     min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
     padding: 0 10px; flex: 1 1 140px; min-width: 0; font-size: 16px;
   }
   /* 別の日にやったとき: 「昨日やった」と、日付の欄＋「この日で記録」を1つの枠に */
-  .past { margin-top: 12px; padding: 10px 10px 10px 12px; border-radius: 14px; background: var(--surface-2); }
+  :root { --edge: #c9c3b4; }
+  @media (prefers-color-scheme: dark) { :root { --edge: #5d5951; } }
+  .past { margin-top: 12px; padding: 10px 10px 12px 12px; border-radius: 14px; border: 1.5px solid var(--edge); background: var(--bg); }
   .past-top { display: flex; align-items: center; gap: 8px; }
-  .past-cap { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
-  .past-top .btn { flex: none; background: var(--surface); padding: 0 16px; font-size: 14px; }
-  .pick-day { display: flex; margin-top: 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
-  .pick-day .date-input { flex: 1 1 auto; border: 0; border-radius: 0; background: transparent; }
-  .pick-day .pick-go { flex: none; border-radius: 0; border-left: 1.5px solid var(--line); padding: 0 14px; font-size: 14px; white-space: nowrap; }
+  .past-cap { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
+  /* 記録するボタンは「やった」と同じ色 */
+  .btn-rec { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .past-top .btn { flex: none; padding: 0 14px 0 12px; font-size: 14.5px; }
+  .past-top .btn small { font-size: 12px; font-weight: 600; opacity: .85; }
+  .pick-day { display: flex; margin-top: 10px; border: 1.5px solid var(--edge); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .pick-day:focus-within { border-color: var(--accent); }
+  .pick-field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+  .pick-day .date-input { flex: 1; width: 100%; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; padding: 0 12px; }
+  .pick-day .date-input::-webkit-date-and-time-value { text-align: left; }
+  /* Chromeのカレンダーの印は見えなくして欄いっぱいに広げ、どこを押しても日付を選ぶ画面が開くようにする */
+  .pick-day .date-input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+  /* 日付が空のとき、iPhoneでは何も出ないので「日付を選ぶ」と出す */
+  .pick-ph { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .pick-field.has .pick-ph { display: none; }
+  .pick-field:not(.has) .date-input { color: transparent; }
+  .pick-day .pick-go { flex: none; border-radius: 0; background: var(--surface-2); color: var(--text); border-left: 1.5px solid var(--edge); padding: 0 14px; font-size: 14px; white-space: nowrap; }
   .pick-day.ready { border-color: var(--accent); }
   .pick-day.ready .pick-go { background: var(--accent); color: var(--accent-ink); border-left-color: var(--accent); }
-  .chev { font-size: 11px; color: var(--muted); }
-  .hist { list-style: none; margin: 10px 0 0; padding: 2px 12px; border-radius: 12px; border: 1px solid var(--line); }
+  .hist { list-style: none; margin: 10px 0 0; padding: 2px 12px; border-radius: 12px; border: 1.5px solid var(--edge); background: var(--surface); }
   .hist li { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
   .hist li:last-child { border-bottom: 0; }
   .hist-when { flex: none; min-width: 6.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -451,7 +469,7 @@
   html.t-penguin {
     color-scheme: light;
     --bg: #fcf3dc; --surface: #fffdf8; --surface-2: #f6ecd6; --text: #252d38; --muted: #857d6b; --line: #efe2c2;
-    --accent: #2f8fca; --accent-ink: #ffffff; --accent-soft: #ddf0fb; --blue: #2f8fca;
+    --accent: #2f8fca; --accent-ink: #ffffff; --accent-soft: #ddf0fb; --blue: #2f8fca; --edge: #e4d2a8;
     --red: #e5604a; --red-soft: #fde4dc; --orange: #e07b1a; --orange-soft: #fde9cc; --yellow: #c27c06; --yellow-soft: #fdf0d2;
     --green: #2f8fca; --green-soft: #e1f1fb; --gray: #8f8878; --gray-soft: #f1ece1; --violet: #7d6cc7; --violet-soft: #ece7fa;
     --toast-bg: #252d38; --toast-text: #ffffff; --radius: 18px; --shadow: 0 3px 0 #f0e3c4;
@@ -921,17 +939,27 @@ PAGES.index = function () {
       // 別の日の分: 日付の欄と「この日で記録」を1つの枠にまとめ、どの日付で記録するかがわかるようにする
       '<div class="past" role="group" aria-labelledby="past-' + esc(s.id) + '">' +
         '<div class="past-top"><span class="past-cap" id="past-' + esc(s.id) + '">別の日にやったとき</span>' +
-          '<button type="button" class="btn btn-ghost" data-act="yesterday">昨日やった</button></div>' +
+          '<button type="button" class="btn btn-rec" data-act="yesterday">' + ICONS.check + '昨日やった<small>' + esc(shortDate(addDays(todayKey(), -1))) + '</small></button></div>' +
         '<div class="pick-day">' +
-          '<input type="date" class="date-input" aria-label="やった日" max="' + esc(todayKey()) + '">' +
-          '<button type="button" class="btn btn-ghost pick-go" data-act="date">この日で記録</button>' +
+          '<label class="pick-field"><input type="date" class="date-input" aria-label="やった日" max="' + esc(todayKey()) + '">' +
+            '<span class="pick-ph" aria-hidden="true">' + ICONS.cal + '日付を選ぶ</span></label>' +
+          '<button type="button" class="btn pick-go" data-act="date">この日で記録</button>' +
         '</div>' +
       '</div>' +
       '<div class="detail-actions">' +
-        '<button type="button" class="btn btn-ghost" data-act="hist" aria-expanded="' + open + '">これまでの記録<span class="chev" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></button>' +
-        '<button type="button" class="btn btn-ghost" data-act="edit">編集</button>' +
+        '<button type="button" class="btn" data-act="hist" aria-expanded="' + open + '">' + ICONS.clock + 'これまでの記録' + ICONS.chev + '</button>' +
+        '<button type="button" class="btn" data-act="edit">' + ICONS.pen + '編集</button>' +
       '</div>' + (open ? histHtml(s) : '') + '</div>';
   }
+
+  // ボタンの小さな絵（線だけ。文字と同じ色になる）
+  var ICONS = {
+    check: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    cal: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+    clock: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    pen: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+    chev: '<svg class="ic chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>'
+  };
 
   // これまでの記録（新しい順に5回分）。前の回から何日あいたかも出す
   function histHtml(s) {
@@ -952,6 +980,7 @@ PAGES.index = function () {
     var v = input.value;
     var ok = /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= todayKey();
     box.classList.toggle('ready', ok);
+    input.closest('.pick-field').classList.toggle('has', !!v);
     $('.pick-go', box).textContent = ok ? dateW(v) + ' で記録' : 'この日で記録';
   }
 
