@@ -2,9 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aX2yqgj9SHlxydvL+2dTLuzsAk0yZcWgoJza+vsckKU=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ArtQ9g2SBM2bpQ863w3JYvomppNBo8sfoTQX6vQ5fD0=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="kaji-build" content="53a0b525e9acc7aa">
+<meta name="kaji-build" content="f1807063f6c0bdc2">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -352,6 +352,7 @@
   .row-text small.last { white-space: normal; }
   .row-go { color: var(--muted); flex: none; }
   .btn-sm { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  .back-top { margin: 0 0 4px; } /* NFCタグの画面の上の「一覧に戻る」（下の切り替えが無いので） */
   .edit-top { display: flex; gap: 8px; margin-bottom: 4px; }
   .edit-top .btn { flex: 1; }
 
@@ -1006,9 +1007,11 @@ PAGES.index = function () {
   function footHtml() {
     if (!BOOT.baseUrl) return '';
     return '<footer class="foot">' + (isTags
-      ? '<a href="' + esc(pageUrl({ k: BOOT.key })) + '">← 一覧に戻る</a>'
+      ? '<a href="' + esc(listUrl()) + '">← 一覧に戻る</a>'
       : '<span>項目をタップすると、日付を指定した記録や編集ができます。</span>') + '</footer>';
   }
+  // NFCタグの画面から一覧へ戻るURL（記録する人も引きつぐ）
+  function listUrl() { return pageUrl({ k: BOOT.key, u: user }); }
 
   // ---- カレンダー ----
 
@@ -1557,7 +1560,9 @@ PAGES.index = function () {
 
   function tagsHtml() {
     var items = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
-    return '<section class="sec"><h2 class="sec-head"><span>📡 NFCタグ・QRコードで記録</span></h2>' +
+    // この画面には下の切り替えが無く、ホーム画面のアプリには戻るボタンも無いので、いちばん上にも戻る道を置く
+    return (BOOT.baseUrl ? '<a class="btn btn-ghost btn-sm back-top" href="' + esc(listUrl()) + '">← 一覧に戻る</a>' : '') +
+      '<section class="sec"><h2 class="sec-head"><span>📡 NFCタグ・QRコードで記録</span></h2>' +
       '<div class="guide"><ol>' +
         '<li>NFCタグ（NTAG215 か 216 のシール）を用意します。NTAG213 はこのURLが入りきらないことがあります。洗濯機など金属の上に貼るものは「金属対応」タイプにします。</li>' +
         '<li>スマホに書き込みアプリ（例: NFC Tools）を入れ、「書く → レコードを追加 → URL」で下のURLを貼り付けて書き込みます。</li>' +
