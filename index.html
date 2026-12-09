@@ -2,9 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ArtQ9g2SBM2bpQ863w3JYvomppNBo8sfoTQX6vQ5fD0=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QPLFbBuBxM8IOzsj7SArsq032BCutsCEZja7YbKHUc8=' https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="kaji-build" content="f1807063f6c0bdc2">
+<meta name="kaji-build" content="05e61d789db5a8d9">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1007,11 +1007,27 @@ PAGES.index = function () {
   function footHtml() {
     if (!BOOT.baseUrl) return '';
     return '<footer class="foot">' + (isTags
-      ? '<a href="' + esc(listUrl()) + '">← 一覧に戻る</a>'
+      ? '<a href="' + esc(listUrl()) + '" data-act="back">← 一覧に戻る</a>'
       : '<span>項目をタップすると、日付を指定した記録や編集ができます。</span>') + '</footer>';
   }
   // NFCタグの画面から一覧へ戻るURL（記録する人も引きつぐ）
   function listUrl() { return pageUrl({ k: BOOT.key, u: user }); }
+  // NFCタグの画面と一覧を、ページを読み直さずにその場で切りかえる。
+  // ホーム画面のアプリでは、# の後ろだけ変わるリンクを押しても画面が切りかわらないことがあったため。
+  // リンクの行き先（href）は、長押しで開くとき用に残す
+  function showTags(on) {
+    isTags = on;
+    $('#tabs').hidden = on;
+    if (!on) {
+      tab = 'list';
+      // アプリ版は、URLの # の後ろからも「NFCタグの画面」を消す（開き直したときに一覧になるように。hashchange は起きない）
+      if (BOOT.linkPrefix && /(^|[#&])view=/.test(window.location.hash)) {
+        try { window.history.replaceState(window.history.state, '', listUrl()); } catch (e) { /* 消せなくても切りかえはできる */ }
+      }
+    }
+    renderAll();
+    window.scrollTo(0, 0);
+  }
 
   // ---- カレンダー ----
 
@@ -1149,7 +1165,7 @@ PAGES.index = function () {
             '<button type="button" class="btn btn-ghost btn-sm" data-act="restore" data-id="' + esc(t.id) + '">戻す</button></div>';
         }).join('') + '</div>');
     }
-    return html + '<footer class="foot">' + (BOOT.baseUrl ? '<a href="' + esc(pageUrl({ k: BOOT.key, view: 'tags' })) + '">📡 NFCタグ・QRコード用のURL</a>' : '') + '</footer>';
+    return html + '<footer class="foot">' + (BOOT.baseUrl ? '<a href="' + esc(pageUrl({ k: BOOT.key, view: 'tags' })) + '" data-act="tags">📡 NFCタグ・QRコード用のURL</a>' : '') + '</footer>';
   }
 
   function membersHtml() {
@@ -1561,7 +1577,7 @@ PAGES.index = function () {
   function tagsHtml() {
     var items = data.statuses.slice().sort(function (a, b) { return a.order - b.order; });
     // この画面には下の切り替えが無く、ホーム画面のアプリには戻るボタンも無いので、いちばん上にも戻る道を置く
-    return (BOOT.baseUrl ? '<a class="btn btn-ghost btn-sm back-top" href="' + esc(listUrl()) + '">← 一覧に戻る</a>' : '') +
+    return (BOOT.baseUrl ? '<a class="btn btn-ghost btn-sm back-top" href="' + esc(listUrl()) + '" data-act="back">← 一覧に戻る</a>' : '') +
       '<section class="sec"><h2 class="sec-head"><span>📡 NFCタグ・QRコードで記録</span></h2>' +
       '<div class="guide"><ol>' +
         '<li>NFCタグ（NTAG215 か 216 のシール）を用意します。NTAG213 はこのURLが入りきらないことがあります。洗濯機など金属の上に貼るものは「金属対応」タイプにします。</li>' +
@@ -2042,6 +2058,8 @@ PAGES.index = function () {
         break;
       }
       case 'hist': histOpen[id] = !histOpen[id]; renderMain(); break;
+      case 'tags': ev.preventDefault(); showTags(true); break;
+      case 'back': ev.preventDefault(); showTags(false); break;
       case 'members': openMembers(); break;
       case 'filter': {
         var c = btn.getAttribute('data-cat');
